@@ -65,6 +65,7 @@ class PaddleOrientationClassifier:
                 model_dir=str(model_dir) if model_dir else None,
                 device=device,
                 enable_hpi=settings.ocr_enable_hpi,
+                enable_mkldnn=settings.ocr_enable_mkldnn,
                 cpu_threads=settings.ocr_cpu_threads,
             )
         except Exception as exc:

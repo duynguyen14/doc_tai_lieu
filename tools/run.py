@@ -79,11 +79,17 @@ def main() -> None:
     signal.signal(signal.SIGTERM, stop)
     try:
         for name, python, app, host, port, url, headers in services:
+            child_env = env.copy()
+            if name != "api":
+                # Paddle owns its inference thread pool; don't multiply it by OMP.
+                child_env["OMP_NUM_THREADS"] = "1"
+                child_env["OPENBLAS_NUM_THREADS"] = "1"
+                child_env["MKL_NUM_THREADS"] = str(settings.ocr_cpu_threads)
             output = (log_dir / f"cpu-{name}-{port}.log").open("a", encoding="utf-8")
             logs.append(output)
             child = subprocess.Popen(
                 [python, "-m", "uvicorn", app, "--host", host, "--port", str(port), "--workers", "1"],
-                cwd=PROJECT_ROOT, env=env, stdout=output, stderr=subprocess.STDOUT,
+                cwd=PROJECT_ROOT, env=child_env, stdout=output, stderr=subprocess.STDOUT,
             )
             children.append(child)
             print(f"Starting {name}: pid={child.pid} log={output.name}", flush=True)

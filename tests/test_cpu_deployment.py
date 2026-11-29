@@ -3,6 +3,7 @@ from contextlib import nullcontext
 import json
 from pathlib import Path
 import threading
+import sys
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
@@ -164,3 +165,26 @@ def test_cpu_generation_rejects_truncation_and_wrong_schema():
     value, count, _ = fake_runtime(json.dumps(TARGET), [1, 99]).generate("text")
     assert value == TARGET
     assert count == 2
+
+
+def test_cpu_ocr_and_orientation_disable_onednn_by_default(monkeypatch):
+    from app.models import paddle_ocr_engine, paddle_orientation
+
+    calls = []
+
+    def model(**kwargs):
+        calls.append(kwargs)
+        return object()
+
+    monkeypatch.setitem(sys.modules, "paddleocr", SimpleNamespace(
+        PaddleOCR=model, DocImgOrientationClassification=model,
+    ))
+    monkeypatch.setattr(paddle_ocr_engine, "prepare_paddlex_runtime", lambda settings: None)
+    monkeypatch.setattr(paddle_orientation, "prepare_paddlex_runtime", lambda settings: None)
+    settings = Settings(_env_file=None, ocr_detection_model_dir=None,
+                        ocr_recognition_model_dir=None, ocr_orientation_model_dir=None)
+    paddle_ocr_engine.PaddleOcrEngine(settings)
+    paddle_orientation.PaddleOrientationClassifier(settings, device="cpu")
+    assert len(calls) == 2
+    assert all(call["enable_mkldnn"] is False for call in calls)
+    assert all(call["device"] == "cpu" for call in calls)

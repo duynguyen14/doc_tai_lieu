@@ -177,6 +177,7 @@ class PaddleOcrEngine:
             text_recognition_batch_size=settings.ocr_recognition_batch_size,
             device=self.effective_device,
             enable_hpi=settings.ocr_enable_hpi,
+            enable_mkldnn=settings.ocr_enable_mkldnn,
             cpu_threads=settings.ocr_cpu_threads,
         )
 

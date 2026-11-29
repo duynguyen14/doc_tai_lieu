@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     ocr_detection_model_dir: Path | None = Path("models/ocr/detection")
     ocr_recognition_model_dir: Path | None = Path("models/ocr/recognition")
     ocr_enable_hpi: bool = False
+    # Paddle 3.3.x can fail converting PIR array attributes in oneDNN CPU kernels.
+    ocr_enable_mkldnn: bool = False
     ocr_recognition_batch_size: int = Field(default=16, ge=1, le=256)
     ocr_cpu_threads: int = Field(default=4, ge=1, le=128)
     ocr_min_confidence: float = Field(default=0.50, ge=0.0, le=1.0)
