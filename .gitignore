@@ -17,7 +17,8 @@ __pycache__/
 htmlcov/
 
 # Models, wheels, user documents, logs and generated artifacts
-models/
+# Only model WEIGHTS at project root; app/models/ contains required Python code.
+/models/
 data/
 output/
 dist/

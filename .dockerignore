@@ -11,7 +11,7 @@ venv
 .env
 .env.*
 !.env.example
-models
+/models/
 data
 output
 dist

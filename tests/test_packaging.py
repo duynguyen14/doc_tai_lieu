@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import shutil
 
 import pytest
 
@@ -58,3 +59,21 @@ def test_example_config_can_be_used_without_gpu_variables():
     assert settings.cpu_api_port == 18002
     assert settings.production_require_gpu is False
     assert settings.ocr_runtime_device.value == "cpu"
+
+
+def test_gitignore_keeps_inference_code_and_excludes_model_weights(tmp_path):
+    git = shutil.which("git")
+    if git is None:
+        pytest.skip("Git is needed to verify packaging rules")
+    subprocess.run([git, "init", "--quiet", str(tmp_path)], check=True)
+    (tmp_path / ".gitignore").write_text((PROJECT_ROOT / ".gitignore").read_text())
+    source = tmp_path / "app/models/onnx_page_classifier.py"
+    source.parent.mkdir(parents=True)
+    source.touch()
+    weights = tmp_path / "models/weights.json"
+    weights.parent.mkdir()
+    weights.touch()
+    code_result = subprocess.run([git, "-C", str(tmp_path), "check-ignore", str(source)], capture_output=True)
+    weights_result = subprocess.run([git, "-C", str(tmp_path), "check-ignore", str(weights)], capture_output=True)
+    assert code_result.returncode == 1, "app/models must be shipped as source code"
+    assert weights_result.returncode == 0, "root models must remain excluded"
