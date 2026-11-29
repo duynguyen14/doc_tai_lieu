@@ -1,0 +1,20 @@
+services:
+  cpu-inference:
+    build: .
+    image: document-extraction-cpu:0.1.0
+    init: true
+    restart: unless-stopped
+    cpus: "8"
+    mem_limit: 24g
+    ports:
+      - "18002:18002"
+    environment:
+      CPU_API_PORT: "18002"
+      CPU_OCR_PORT: "18001"
+      CPU_MRZ_PORT: "18007"
+      PRODUCTION_OCR_SERVICE_URL: http://127.0.0.1:18001/internal/v1/ocr
+      PRODUCTION_PASSPORT_SERVICE_URL: http://127.0.0.1:18007/internal/v1/passports
+    volumes:
+      - ./models:/app/models:ro
+      - ./.env:/app/.env:ro
+      - ./logs:/app/logs

@@ -1,0 +1,46 @@
+# Secrets and machine-specific configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Environments, native binaries, Python caches
+.venv*/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage*
+htmlcov/
+
+# Models, wheels, user documents, logs and generated artifacts
+models/
+data/
+output/
+dist/
+build/
+wheelhouse/
+logs/
+tmp/
+*.log
+*.pid
+*.pdf
+*.png
+*.jpg
+*.jpeg
+*.pt
+*.onnx
+*.safetensors
+*.pdiparams
+*.whl
+*.zip
+*.tar.gz
+
+# Editors / operating systems
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

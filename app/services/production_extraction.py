@@ -1,0 +1,357 @@
+from __future__ import annotations
+import logging
+import threading
+import time
+from pathlib import Path
+from uuid import uuid4
+from typing import Any
+import httpx
+from app.core.config import Settings
+from app.schemas.production_extraction import (
+    ProductionCatalogMappingReport, ProductionExtractionResponse, ProductionModelStatus,
+    ProductionOcrResponse, ProductionPageClassificationResponse, ProductionReadinessResponse,
+    ProductionTiming,
+)
+from app.schemas.student_extraction import student_target_to_compact_document
+from app.services.exceptions import ProductionExtractionError
+from app.services.multi_source_aggregation import build_multi_source_output
+from app.services.pdf_renderer import PdfRenderer
+from app.services.cpu_student import CpuStudentRuntime as _StudentRuntime
+LOGGER = logging.getLogger(__name__)
+
+class ProductionExtractionService:
+    """CPU-only split pipeline; one active extraction per API process."""
+    def __init__(self, settings: Settings, renderer: PdfRenderer) -> None:
+        self.settings = settings
+        self.renderer = renderer
+        self._lock = threading.Lock()
+        self._loading = False
+        self._ready = False
+        self._error: str | None = None
+        self._classifier: OnnxPageClassifier | None = None
+        self._orientation: PaddleOrientationClassifier | None = None
+        self._ocr: PaddleOcrEngine | None = None
+        self._student: _StudentRuntime | None = None
+        self._http_client: httpx.Client | None = None
+        self._models: list[ProductionModelStatus] = []
+        from app.services.business_catalog import BusinessCatalogMapper
+
+        self._catalog_mapper = BusinessCatalogMapper.from_settings(settings)
+
+    def _map_business_catalogs(
+        self, compact_output: dict[str, Any]
+    ) -> tuple[dict[str, Any], ProductionCatalogMappingReport, list[str]]:
+        mapped_output, decisions = self._catalog_mapper.map_student_target(compact_output)
+        unmapped = [
+            decision
+            for decision in decisions
+            if decision.status == "UNMAPPED"
+            and decision.raw_value is not None
+            and decision.canonical_value is None
+        ]
+        warnings = [
+            "Catalog mapping could not normalize "
+            f"{decision.field}={decision.raw_value!r}"
+            + (
+                f" for applicant {decision.applicant_index}."
+                if decision.applicant_index is not None
+                else "."
+            )
+            for decision in unmapped
+        ]
+        report = ProductionCatalogMappingReport(
+            catalog_version=self._catalog_mapper.version,
+            entries=[decision.as_dict() for decision in decisions],
+            unmapped_count=len(unmapped),
+        )
+        return mapped_output, report, warnings
+
+    def readiness(self) -> ProductionReadinessResponse:
+        if (
+            self.settings.production_extraction_enabled
+            and self.settings.production_split_runtime
+            and self._ready
+        ):
+            try:
+                remote = self._remote_ocr_readiness()
+            except (httpx.HTTPError, RuntimeError, TypeError, ValueError) as exc:
+                return ProductionReadinessResponse(
+                    enabled=True,
+                    ready=False,
+                    loading=self._loading,
+                    seal_detection_enabled=False,
+                    models=self._models,
+                    error=f"OCR service is unavailable: {exc}",
+                )
+            return ProductionReadinessResponse(
+                enabled=True,
+                ready=remote.ready,
+                loading=self._loading or remote.loading,
+                seal_detection_enabled=False,
+                models=[*remote.models, *self._models],
+                error=(
+                    remote.error
+                    or (None if remote.ready else "Private OCR service is not ready.")
+                ),
+            )
+        return ProductionReadinessResponse(
+            enabled=self.settings.production_extraction_enabled,
+            ready=self._ready,
+            loading=self._loading,
+            seal_detection_enabled=False,
+            models=self._models,
+            error=self._error,
+        )
+
+    def close(self) -> None:
+        # Framework runtimes own their native resources.  Dropping references
+        # lets process shutdown release CUDA contexts without unsafe ad-hoc
+        # destruction while another native finalizer may still be running.
+        self._ready = False
+        if self._http_client is not None:
+            self._http_client.close()
+            self._http_client = None
+
+    def _remote_ocr_readiness(self) -> ProductionReadinessResponse:
+        if self._http_client is None:
+            raise RuntimeError("OCR HTTP client has not been initialized.")
+        response = self._http_client.get(
+            f"{self.settings.production_ocr_service_base_url}/readiness",
+            timeout=min(5.0, self.settings.production_ocr_service_timeout_seconds),
+        )
+        response.raise_for_status()
+        return ProductionReadinessResponse.model_validate(response.json())
+
+    def preview_page_classifications(
+        self,
+        *,
+        pdf_path: Path,
+        filename: str,
+        sha256: str,
+    ) -> ProductionPageClassificationResponse:
+        if not self._ready:
+            raise ProductionExtractionError(
+                self._error or "Production extraction models are not loaded yet."
+            )
+        if not self.settings.production_split_runtime:
+            raise ProductionExtractionError(
+                "Page classification preview requires the split OCR runtime."
+            )
+        if self._http_client is None:
+            raise ProductionExtractionError("OCR HTTP client has not been initialized.")
+
+        try:
+            with pdf_path.open("rb") as source:
+                response = self._http_client.post(
+                    f"{self.settings.production_ocr_service_base_url}/page-classifications",
+                    files={"file": (filename, source, "application/pdf")},
+                )
+        except httpx.HTTPError as exc:
+            raise ProductionExtractionError(f"OCR service request failed: {exc}") from exc
+        if response.status_code == 429:
+            raise ProductionExtractionError(
+                "The OCR CPU worker is busy. Retry this request shortly."
+            )
+        if response.is_error:
+            try:
+                detail = response.json().get("detail")
+            except (TypeError, ValueError):
+                detail = response.text
+            raise ProductionExtractionError(
+                f"OCR service returned HTTP {response.status_code}: "
+                f"{detail or 'unknown error'}"
+            )
+        try:
+            result = ProductionPageClassificationResponse.model_validate(response.json())
+        except (TypeError, ValueError) as exc:
+            raise ProductionExtractionError(
+                f"OCR service returned an invalid classification response: {exc}"
+            ) from exc
+        if result.sha256 != sha256:
+            raise ProductionExtractionError(
+                "OCR service response SHA-256 does not match the uploaded PDF."
+            )
+        return result
+
+    def _extract_split_locked(
+        self,
+        *,
+        pdf_path: Path,
+        filename: str,
+        sha256: str,
+    ) -> ProductionExtractionResponse:
+        if self._http_client is None or self._student is None:
+            raise ProductionExtractionError("Split production runtime is not initialized.")
+        total_started = time.perf_counter()
+        request_id = str(uuid4())
+        LOGGER.info(
+            "Extraction pipeline started request_id=%s filename=%r sha256=%s",
+            request_id,
+            filename,
+            sha256[:12],
+        )
+        ocr_request_started = time.perf_counter()
+        try:
+            with pdf_path.open("rb") as source:
+                response = self._http_client.post(
+                    f"{self.settings.production_ocr_service_base_url}/reconstruct",
+                    files={"file": (filename, source, "application/pdf")},
+                )
+        except httpx.HTTPError as exc:
+            LOGGER.exception(
+                "Extraction OCR request failed request_id=%s filename=%r",
+                request_id,
+                filename,
+            )
+            raise ProductionExtractionError(f"OCR service request failed: {exc}") from exc
+        ocr_round_trip_ms = (time.perf_counter() - ocr_request_started) * 1000
+        if response.status_code == 429:
+            raise ProductionExtractionError(
+                "The OCR CPU worker is busy. Retry this request shortly."
+            )
+        if response.is_error:
+            try:
+                detail = response.json().get("detail")
+            except (TypeError, ValueError):
+                detail = response.text
+            LOGGER.error(
+                "Extraction OCR response failed request_id=%s filename=%r status=%d "
+                "round_trip_ms=%.1f detail=%s",
+                request_id,
+                filename,
+                response.status_code,
+                ocr_round_trip_ms,
+                detail,
+            )
+            raise ProductionExtractionError(
+                f"OCR service returned HTTP {response.status_code}: "
+                f"{detail or 'unknown error'}"
+            )
+        try:
+            ocr_result = ProductionOcrResponse.model_validate(response.json())
+        except (TypeError, ValueError) as exc:
+            raise ProductionExtractionError(
+                f"OCR service returned an invalid response: {exc}"
+            ) from exc
+        if ocr_result.sha256 != sha256:
+            raise ProductionExtractionError(
+                "OCR service response SHA-256 does not match the uploaded PDF."
+            )
+
+        LOGGER.info(
+            "Extraction OCR completed request_id=%s filename=%r pages=%d chars=%d "
+            "round_trip_ms=%.1f internal_total_ms=%.1f",
+            request_id,
+            filename,
+            ocr_result.page_count,
+            len(ocr_result.reconstructed_text),
+            ocr_round_trip_ms,
+            ocr_result.timings.total_ms,
+        )
+        if ocr_result.reconstructed_text.strip():
+            compact_output, generated_tokens, extraction_ms = self._student.generate(
+                ocr_result.reconstructed_text
+            )
+        else:
+            compact_output = {
+                "n": {"no": None, "snd": None, "rt": None},
+                "a": [],
+            }
+            generated_tokens = 0
+            extraction_ms = 0.0
+        LOGGER.info(
+            "Extraction student completed request_id=%s filename=%r generated_tokens=%d "
+            "elapsed_ms=%.1f",
+            request_id,
+            filename,
+            generated_tokens,
+            extraction_ms,
+        )
+        compact_output = _StudentRuntime._normalize_target(compact_output)
+        mapped_output, catalog_mapping, catalog_warnings = self._map_business_catalogs(
+            compact_output
+        )
+        extraction = student_target_to_compact_document(
+            mapped_output,
+            case_id=request_id,
+            document_id=request_id,
+        )
+        multi_source_output = build_multi_source_output(
+            mapped_output,
+            ocr_result.passport_results,
+            self._catalog_mapper,
+        )
+        total_ms = (time.perf_counter() - total_started) * 1000
+        LOGGER.info(
+            "Extraction pipeline completed request_id=%s filename=%r applicants=%d "
+            "total_ms=%.1f",
+            request_id,
+            filename,
+            len(extraction.applicants),
+            total_ms,
+        )
+        return ProductionExtractionResponse(
+            request_id=request_id,
+            filename=filename,
+            sha256=sha256,
+            page_count=ocr_result.page_count,
+            extraction=extraction,
+            compact_model_output=compact_output,
+            catalog_mapped_output=mapped_output,
+            catalog_mapping=catalog_mapping,
+            multi_source_output=multi_source_output,
+            passport_results=ocr_result.passport_results,
+            reconstructed_text=(
+                ocr_result.reconstructed_text
+                if self.settings.production_include_reconstructed_text
+                else None
+            ),
+            pages=ocr_result.pages,
+            timings=ProductionTiming(
+                render_ms=ocr_result.timings.render_ms,
+                orientation_ms=ocr_result.timings.orientation_ms,
+                classification_ms=ocr_result.timings.classification_ms,
+                ocr_ms=ocr_result.timings.ocr_ms,
+                reconstruction_ms=ocr_result.timings.reconstruction_ms,
+                passport_mrz_ms=ocr_result.timings.passport_mrz_ms,
+                passport_mrz_status=ocr_result.timings.passport_mrz_status,
+                extraction_ms=round(extraction_ms, 3),
+                total_ms=round(total_ms, 3),
+            ),
+            warnings=list(dict.fromkeys([*ocr_result.warnings, *catalog_warnings])),
+        )
+
+    def initialize(self) -> None:
+        if not self.settings.production_extraction_enabled or self._ready:
+            return
+        self._loading = True
+        try:
+            self._student = _StudentRuntime(self.settings)
+            self._http_client = httpx.Client(
+                timeout=self.settings.production_ocr_service_timeout_seconds
+            )
+            self._models = [ProductionModelStatus(
+                name="student_extractor", loaded=True, device="cpu",
+                model=str(self._student.model_dir),
+                message="Local Transformers CPU; no vLLM or GPU runtime."
+            )]
+            if self.settings.production_warmup_models:
+                self._student.warmup()
+            self._ready = True
+            self._error = None
+            LOGGER.info("CPU student runtime ready model=%s", self._student.model_dir)
+        except Exception as exc:
+            self._error = str(exc)
+            raise
+        finally:
+            self._loading = False
+
+    def extract(self, *, pdf_path: Path, filename: str, sha256: str):
+        if not self._ready:
+            raise ProductionExtractionError(self._error or "CPU models are not ready.")
+        if not self._lock.acquire(blocking=False):
+            raise ProductionExtractionError("The CPU extraction worker is busy. Retry shortly.")
+        try:
+            return self._extract_split_locked(pdf_path=pdf_path, filename=filename, sha256=sha256)
+        finally:
+            self._lock.release()

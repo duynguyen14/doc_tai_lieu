@@ -1,0 +1,3 @@
+# CPU wheels only. No CUDA, vLLM, training, SQLAlchemy or ODBC requirements.
+-r requirements-api-cpu.txt
+-r requirements-ocr-cpu.txt
