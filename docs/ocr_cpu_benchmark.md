@@ -185,6 +185,9 @@ it saves `export.log` and never invokes Polygraphy's automatic dependency instal
 If the trained recognizer's PIR graph contains unsupported `linear_v2`, re-export
 the **best checkpoint from the same training run** with existing local PaddleOCR
 source. Do not substitute `latest` or a different training phase to improve speed.
+`requirements-ocr-export.txt` lists optional converter/source-export dependencies;
+install these explicitly on the conversion machine if needed (the tools never
+install packages themselves).
 The compatibility export uses CPU FP32 MatMul/Add and primitive LayerNorm with its
 trained scale/bias, and refuses partial/mismatched checkpoint parameter loads.
 

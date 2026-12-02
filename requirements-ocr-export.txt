@@ -1,0 +1,4 @@
+# Optional export-only dependencies, added to an existing CPU OCR environment.
+# PaddleOCR source and trained checkpoint must already exist locally.
+paddle2onnx==2.1.0
+scikit-image>=0.25,<0.27
