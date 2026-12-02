@@ -16,7 +16,7 @@ import subprocess
 import time
 import urllib.request
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -574,7 +574,7 @@ def main():
     )
     prefix_ids = common_prefix_ids(rows) if args.cache_prompt else []
     metadata = {
-        "created_at": datetime.now(UTC).isoformat(),
+        "created_at": datetime.now(timezone.utc).isoformat(),
         "benchmark_commit": subprocess.check_output(
             ["git", "rev-parse", "HEAD"], text=True
         ).strip(),
