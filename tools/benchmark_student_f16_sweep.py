@@ -7,6 +7,11 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+
+from tools.benchmark_student_llama import server_command
+from tools.export_student_gguf import model_inventory
+from tools.ocr_benchmark_bundle import digest
 
 PROFILES = [
     ("f16-t16-auto", ["--threads", "16", "--batch-threads", "16"]),
@@ -61,9 +66,10 @@ def main():
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--gpu-url", default="http://127.0.0.1:8005")
     parser.add_argument("--execute", action="store_true")
+    parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
-    if args.output_dir.exists():
-        parser.error("Choose a new output directory")
+    if args.output_dir.exists() and not args.resume:
+        parser.error("Choose a new output directory or explicitly --resume completed trials")
     export = json.loads((args.gguf_dir / "export.json").read_text())
     if export.get("output_type") != "F16":
         parser.error("This sweep requires an unquantized F16 export")
@@ -78,7 +84,10 @@ def main():
     if not args.execute:
         print("PLAN ONLY: no servers started or output written.")
         return
-    args.output_dir.mkdir(parents=True)
+    args.output_dir.mkdir(parents=True, exist_ok=args.resume)
+    if export["source_files"] != model_inventory(args.model_dir.resolve()):
+        raise ValueError("Source changed since export")
+    dataset_sha = digest(args.dataset_file)
     reports = []
 
     def run(name, options, pilot):
@@ -86,11 +95,41 @@ def main():
         command = common + options + ["--output-dir", str(folder.resolve()), "--execute"]
         if pilot:
             command += ["--limit", "5"]
-        print(f"Starting {name}; log={args.output_dir / (name + '.log')}", flush=True)
-        with (args.output_dir / (name + ".log")).open("w", encoding="utf-8") as log:
-            result = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT)
-        if result.returncode not in {0, 2}:
-            raise RuntimeError(f"{name} failed: exit {result.returncode}; inspect its log")
+        if args.resume and (folder / "summary.json").exists():
+            previous = json.loads((folder / "run.json").read_text())
+            defaults = dict(
+                llama_server=args.llama_server,
+                cpu_port=18005,
+                threads=16,
+                batch_threads=16,
+                context=8192,
+                numa_node=None,
+                cpu_cores=None,
+                load_mode="auto",
+            )
+            for key, value in zip(options[::2], options[1::2], strict=True):
+                field = key[2:].replace("-", "_")
+                defaults[field] = (
+                    int(value) if field in {"threads", "batch_threads", "numa_node"} else value
+                )
+            expected = server_command(
+                SimpleNamespace(**defaults), args.gguf_dir.resolve() / "student-f16.gguf"
+            )
+            if (
+                previous["command"] != expected
+                or previous["dataset_sha256"] != dataset_sha
+                or previous["gguf_sha256"] != export["gguf_sha256"]
+                or previous["source_files"] != export["source_files"]
+                or previous["max_new_tokens"] != 512
+            ):
+                raise ValueError(f"{name}: resume configuration/provenance mismatch")
+            print(f"Reusing completed {name}", flush=True)
+        else:
+            print(f"Starting {name}; log={args.output_dir / (name + '.log')}", flush=True)
+            with (args.output_dir / (name + ".log")).open("w", encoding="utf-8") as log:
+                result = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT)
+            if result.returncode not in {0, 2}:
+                raise RuntimeError(f"{name} failed: exit {result.returncode}; inspect its log")
         summary = json.loads((folder / "summary.json").read_text())
         if (
             not summary.get("complete")

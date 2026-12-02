@@ -127,6 +127,23 @@ def test_pilot_selection_prioritizes_quality_and_marks_diagnostic_fallback():
     assert choose_profile([failed]) == (failed, False)
 
 
+def test_private_port_check_allows_time_wait_but_rejects_live_listener():
+    import socket
+
+    with socket.socket() as listener:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+        listener.listen()
+        with pytest.raises(OSError):
+            benchmark.ensure_private_port(port)
+        with socket.create_connection(("127.0.0.1", port), timeout=2) as peer:
+            accepted, _ = listener.accept()
+            accepted.close()
+            assert peer.recv(1) == b""
+    benchmark.ensure_private_port(port)
+
+
 def test_source_inventory_covers_separate_hf_chat_template(tmp_path):
     (tmp_path / "chat_template.jinja").write_text("unit-template")
     before = model_inventory(tmp_path)

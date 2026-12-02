@@ -288,6 +288,15 @@ def server_command(args, gguf):
     ]
 
 
+def ensure_private_port(port):
+    with socket.socket() as sock:
+        # Sequential trials can leave TIME_WAIT sockets after the owned server exits.
+        # A live listener must still fail this check.
+        option = socket.SO_EXCLUSIVEADDRUSE if os.name == "nt" else socket.SO_REUSEADDR
+        sock.setsockopt(socket.SOL_SOCKET, option, 1)
+        sock.bind(("127.0.0.1", port))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset-file", type=Path, required=True)
@@ -353,8 +362,7 @@ def main():
     prefix = placement_prefix(args.numa_node, args.cpu_cores)
     if prefix:
         subprocess.run(prefix + ["/usr/bin/true"], check=True)
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", args.cpu_port))
+    ensure_private_port(args.cpu_port)
     with urllib.request.urlopen(args.gpu_url + "/v1/models", timeout=10) as f:
         models = json.load(f)
     served = next(m for m in models["data"] if m["id"] == args.gpu_model)
@@ -377,6 +385,9 @@ def main():
     )
     metadata = {
         "created_at": datetime.now(UTC).isoformat(),
+        "benchmark_commit": subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], text=True
+        ).strip(),
         "dataset_sha256": digest(args.dataset_file),
         "gguf_sha256": export["gguf_sha256"],
         "llama_commit": export["llama_commit"],
