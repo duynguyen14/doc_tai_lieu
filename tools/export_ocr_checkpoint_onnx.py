@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import importlib
 import io
 import json
 import os
@@ -99,6 +100,10 @@ def native_worker(plan: dict) -> None:
     paddle.set_flags({"FLAGS_use_legacy_linear": True})
     functional.linear = common.linear = primitive_linear
     functional.layer_norm = norm.layer_norm = primitive_layer_norm
+    # LayerNorm.forward keeps its own imported alias; updating functional alone
+    # does not replace that binding on Paddle 3.3.
+    layer_norm_module = importlib.import_module(paddle.nn.LayerNorm.__module__)
+    layer_norm_module.layer_norm = primitive_layer_norm
 
     from ppocr.modeling.architectures import build_model
     from ppocr.postprocess import build_post_process
