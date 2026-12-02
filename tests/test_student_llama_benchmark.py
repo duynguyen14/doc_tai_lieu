@@ -89,7 +89,7 @@ def test_gpu_identity_uses_process_start_and_never_records_api_keys(tmp_path, mo
         "Path",
         lambda value: proc / str(value)[6:] if str(value).startswith("/proc/") else Path(value),
     )
-    monkeypatch.setattr(benchmark.os, "sysconf", lambda _: 100)
+    monkeypatch.setattr(benchmark.os, "sysconf", lambda _: 100, raising=False)
     monkeypatch.setattr(
         benchmark.subprocess,
         "run",
