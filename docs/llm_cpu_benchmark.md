@@ -40,7 +40,9 @@ The executable must already exist. The tool starts a loopback-only CPU process o
 an unused port, with F32 K/V caches, no GPU layers, no Flash Attention, and no context
 shifting. Only that owned subprocess is stopped in the cleanup handler.
 
-The GPU model path must match, and source model timestamps must precede GPU loading.
+The GPU model path must match. On local Linux, listener/engine process identities
+are recorded before/after the benchmark, and source timestamps must precede their
+start times. vLLM's `ModelCard.created` is response metadata, not a model-load time.
 The same HF-rendered non-thinking prompt IDs go to both engines. GGUF tokenization
 is independently compared against HF first. Context overflow is rejected. GPU
 requests use a unique `cache_salt` (vLLM must support it); CPU prompt reuse is disabled.

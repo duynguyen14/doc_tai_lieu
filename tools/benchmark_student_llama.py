@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import socket
 import subprocess
 import time
@@ -16,6 +17,7 @@ import urllib.request
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import urlparse
 
 from app.schemas.student_extraction import STUDENT_SCHEMA_VERSION, validate_student_target
 from app.services.student_model_runtime import (
@@ -35,6 +37,55 @@ def post(url, payload, timeout=600):
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.load(response)
+
+
+def gpu_process_snapshot(url):
+    """Use Linux listener/engine process identity, never ModelCard.created.
+
+    vLLM constructs response model cards on demand; their timestamps are not
+    process/model load timestamps. Never record whole process arguments/secrets.
+    """
+    parsed = urlparse(url)
+    if parsed.hostname not in {"127.0.0.1", "localhost"} or not Path("/proc/stat").exists():
+        return None
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    listeners = subprocess.run(["ss", "-lntpH"], capture_output=True, text=True, check=True).stdout
+    pid = None
+    for line in listeners.splitlines():
+        columns = line.split()
+        if len(columns) > 4 and columns[3].endswith(f":{port}"):
+            match = re.search(r"pid=(\d+)", line)
+            if match:
+                pid = int(match.group(1))
+                break
+    if pid is None:
+        return None
+    btime = next(
+        int(line.split()[1])
+        for line in Path("/proc/stat").read_text().splitlines()
+        if line.startswith("btime ")
+    )
+    todo, records = [pid], []
+    while todo:
+        current = todo.pop()
+        base = Path(f"/proc/{current}")
+        try:
+            fields = (base / "stat").read_text().rpartition(")")[2].split()
+            ticks = int(fields[19])
+            item = {
+                "pid": current,
+                "start_ticks": ticks,
+                "started_unix": btime + ticks / os.sysconf("SC_CLK_TCK"),
+                "name": (base / "comm").read_text().strip(),
+            }
+            args = (base / "cmdline").read_bytes().decode().split("\0")
+            if "--dtype" in args:
+                item["dtype"] = args[args.index("--dtype") + 1]
+            records.append(item)
+            todo.extend(int(x) for x in (base / f"task/{current}/children").read_text().split())
+        except FileNotFoundError:
+            continue
+    return sorted(records, key=lambda x: x["pid"])
 
 
 def flatten(value, prefix="$"):
@@ -275,7 +326,11 @@ def main():
         gpu_path = args.gpu_project_root / gpu_path
     if gpu_path.resolve() != model:
         raise ValueError("GPU API points to another model directory")
-    if any((model / f["path"]).stat().st_mtime > served["created"] for f in export["source_files"]):
+    gpu_before = gpu_process_snapshot(args.gpu_url)
+    if gpu_before and any(
+        (model / f["path"]).stat().st_mtime > min(x["started_unix"] for x in gpu_before)
+        for f in export["source_files"]
+    ):
         raise ValueError(
             "Source files changed after GPU server loaded; cannot certify the same snapshot"
         )
@@ -294,6 +349,7 @@ def main():
         "cpu_cache_prompt": False,
         "gpu_cache_isolation": "unique cache_salt per completion",
         "max_new_tokens": args.max_new_tokens,
+        "gpu_processes_before": gpu_before,
     }
     (args.output_dir / "run.json").write_text(json.dumps(metadata, indent=2) + "\n")
     env = os.environ.copy()
@@ -458,12 +514,18 @@ def main():
         raise RuntimeError("Benchmark incomplete")
     summary = summarize(results)
     summary["complete"] = True
+    summary["source_files_unchanged"] = export["source_files"] == model_inventory(model)
+    summary["gpu_processes_unchanged"] = (
+        (gpu_before == gpu_process_snapshot(args.gpu_url)) if gpu_before else None
+    )
     (args.output_dir / "summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     print(json.dumps(summary, ensure_ascii=False, indent=2), flush=True)
     if summary["no_regression_gate"] != "PASS_ON_TEST_SET":
         raise SystemExit(2)
+    if not summary["source_files_unchanged"] or summary["gpu_processes_unchanged"] is False:
+        raise RuntimeError("Reference/source changed during benchmark; do not use the comparison")
 
 
 if __name__ == "__main__":
