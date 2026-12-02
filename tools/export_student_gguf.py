@@ -23,6 +23,9 @@ def model_inventory(source: Path) -> list[dict]:
         "added_tokens.json",
         "vocab.json",
         "merges.txt",
+        "chat_template.jinja",
+        "chat_template.json",
+        "tokenizer.model",
     }
     paths = [
         p

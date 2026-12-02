@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 from tools.benchmark_student_llama import freeze_records, paired_diff, score, summarize
-from tools.export_student_gguf import inspect_f32
+from tools.export_student_gguf import inspect_f32, model_inventory
 
 
 def target(number="unit-A"):
@@ -61,6 +61,14 @@ def test_gguf_inspection_rejects_quantized_tensor(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "gguf", SimpleNamespace(GGUFReader=lambda _: fake))
     with pytest.raises(ValueError, match="F32"):
         inspect_f32(tmp_path / "model.gguf", tmp_path)
+
+
+def test_source_inventory_covers_separate_hf_chat_template(tmp_path):
+    (tmp_path / "chat_template.jinja").write_text("unit-template")
+    before = model_inventory(tmp_path)
+    assert before[0]["path"] == "chat_template.jinja"
+    (tmp_path / "chat_template.jinja").write_text("changed-template")
+    assert before != model_inventory(tmp_path)
 
 
 def test_frozen_eval_does_not_put_assistant_answer_in_prompt(tmp_path):

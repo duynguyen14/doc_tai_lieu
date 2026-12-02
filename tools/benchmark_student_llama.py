@@ -214,6 +214,9 @@ def main():
         parser.error("limit must be positive")
     model = args.model_dir.resolve()
     gguf_dir = args.gguf_dir.resolve()
+    output = args.output_dir.resolve()
+    if any(output.is_relative_to(p) or p.is_relative_to(output) for p in [model, gguf_dir]):
+        parser.error("Reports must be separate from source model and GGUF artifacts")
     export = json.loads((gguf_dir / "export.json").read_text())
     if export.get("output_type") != "F32" or set(export.get("tensor_types", {})) != {"F32"}:
         parser.error("Only unquantized F32 GGUF is allowed")
