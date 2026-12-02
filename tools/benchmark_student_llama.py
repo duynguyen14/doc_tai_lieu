@@ -388,11 +388,27 @@ def placement_prefix(node, cores):
     return [executable, f"--physcpubind={cores}", f"--membind={node}"]
 
 
+def common_prefix_ids(rows: list[dict]) -> list[int]:
+    if len(rows) < 2:
+        return []
+    first = rows[0]["prompt_ids"]
+    limit = min(len(row["prompt_ids"]) for row in rows)
+    end = 0
+    while end < limit and all(row["prompt_ids"][end] == first[end] for row in rows[1:]):
+        end += 1
+    return list(first[:end])
+
+
 def server_command(args, gguf):
     prefix = placement_prefix(args.numa_node, args.cpu_cores)
     if prefix and args.load_mode != "none":
         raise ValueError("NUMA trials require --load-mode none for private local weight allocation")
-    return prefix + [
+    kv_type = getattr(args, "kv_type", "f32")
+    flash_attn = getattr(args, "flash_attn", "off")
+    spec_type = getattr(args, "spec_type", "none")
+    spec_ngram_n = getattr(args, "spec_ngram_n", None)
+    spec_ngram_m = getattr(args, "spec_ngram_m", None)
+    cmd = prefix + [
         str(args.llama_server.resolve()),
         "-m",
         str(gguf),
@@ -411,17 +427,30 @@ def server_command(args, gguf):
         "--parallel",
         "1",
         "-ctk",
-        "f32",
+        kv_type,
         "-ctv",
-        "f32",
+        kv_type,
         "--flash-attn",
-        "off",
+        flash_attn,
         "--no-context-shift",
         "--offline",
         "--no-webui",
         "--load-mode",
         args.load_mode,
     ]
+    if spec_type and spec_type != "none":
+        cmd += ["--spec-type", spec_type]
+        if spec_type == "ngram-mod":
+            if spec_ngram_n is not None:
+                cmd += ["--spec-ngram-mod-n-match", str(spec_ngram_n)]
+            if spec_ngram_m is not None:
+                cmd += ["--spec-ngram-mod-n-max", str(spec_ngram_m)]
+        elif spec_type in {"ngram-simple", "ngram-map-k", "ngram-map-k4v"}:
+            if spec_ngram_n is not None:
+                cmd += [f"--spec-{spec_type}-size-n", str(spec_ngram_n)]
+            if spec_ngram_m is not None:
+                cmd += [f"--spec-{spec_type}-size-m", str(spec_ngram_m)]
+    return cmd
 
 
 def ensure_private_port(port):
@@ -448,6 +477,16 @@ def main():
     parser.add_argument("--numa-node", type=int)
     parser.add_argument("--cpu-cores")
     parser.add_argument("--load-mode", choices=["auto", "none"], default="auto")
+    parser.add_argument("--kv-type", choices=["f32", "f16", "q8_0"], default="f32")
+    parser.add_argument("--flash-attn", choices=["off", "on", "auto"], default="off")
+    parser.add_argument("--cache-prompt", action="store_true")
+    parser.add_argument(
+        "--spec-type",
+        choices=["none", "ngram-simple", "ngram-map-k", "ngram-map-k4v", "ngram-mod"],
+        default="none",
+    )
+    parser.add_argument("--spec-ngram-n", type=int)
+    parser.add_argument("--spec-ngram-m", type=int)
     parser.add_argument("--context", type=int, default=8192)
     parser.add_argument("--max-new-tokens", type=int, default=512)
     parser.add_argument("--limit", type=int)
@@ -533,6 +572,7 @@ def main():
     (args.output_dir / "frozen_inputs.json").write_text(
         json.dumps(rows, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
+    prefix_ids = common_prefix_ids(rows) if args.cache_prompt else []
     metadata = {
         "created_at": datetime.now(UTC).isoformat(),
         "benchmark_commit": subprocess.check_output(
@@ -552,10 +592,16 @@ def main():
         "numa_node": args.numa_node,
         "cpu_cores": args.cpu_cores,
         "load_mode": args.load_mode,
+        "kv_type": args.kv_type,
+        "flash_attn": args.flash_attn,
+        "spec_type": args.spec_type,
+        "spec_ngram_n": args.spec_ngram_n,
+        "spec_ngram_m": args.spec_ngram_m,
         "command": command,
         "gpu_model": served,
         "source_files": export["source_files"],
-        "cpu_cache_prompt": False,
+        "cpu_cache_prompt": bool(args.cache_prompt),
+        "warmed_prefix_tokens": len(prefix_ids),
         "gpu_cache_isolation": "unique cache_salt per completion",
         "max_new_tokens": args.max_new_tokens,
         "gpu_processes_before": gpu_before,
@@ -596,14 +642,16 @@ def main():
             if actual != row["prompt_ids"]:
                 raise ValueError(f"GGUF/HF token IDs differ for {row['id']}")
         print(json.dumps({"tokenizer_parity": True, "records": len(rows)}), flush=True)
-        # Warm up on an actual first-case prompt, with one token; never score or time this run.
+        # Warm up cleanly: when cache_prompt is enabled, warm only the shared
+        # static instruction prefix so record 0 gets no document-text cache hit.
+        warmup_prompt = prefix_ids if (args.cache_prompt and prefix_ids) else rows[0]["prompt_ids"]
         post(
             cpu_url + "/completion",
             {
-                "prompt": rows[0]["prompt_ids"],
+                "prompt": warmup_prompt,
                 "n_predict": 1,
                 "temperature": 0,
-                "cache_prompt": False,
+                "cache_prompt": bool(args.cache_prompt),
             },
         )
         post(
@@ -662,7 +710,7 @@ def main():
                         "frequency_penalty": 0,
                         "stop": stop,
                         "seed": 42,
-                        "cache_prompt": False,
+                        "cache_prompt": bool(args.cache_prompt),
                         "return_tokens": True,
                     },
                 )
@@ -746,6 +794,8 @@ def main():
     summary["cpu_native_timings"] = {
         "mean_prompt_ms": sum(prompt_ms_values) / len(prompt_ms_values),
         "mean_generation_ms": sum(gen_ms_values) / len(gen_ms_values),
+        "mean_prompt_n": sum(t.get("prompt_n", 0) for t in timings) / len(timings),
+        "mean_cache_n": sum(t.get("cache_n", 0) for t in timings) / len(timings),
         "mean_prompt_tokens_per_second": sum(t.get("prompt_per_second", 0.0) for t in timings)
         / len(timings),
         "mean_generation_tokens_per_second": sum(t["predicted_per_second"] for t in timings)

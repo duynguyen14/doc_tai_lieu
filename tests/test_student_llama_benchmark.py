@@ -317,3 +317,39 @@ def test_process_memory_snapshot_parses_proc_status(tmp_path, monkeypatch):
         "rss_kb": 1900000,
         "rss_mib": 1855.47,
     }
+
+
+def test_server_command_supports_kv_flash_attn_and_ngram_speculative(monkeypatch, tmp_path):
+    monkeypatch.setattr(benchmark.shutil, "which", lambda _: "/usr/bin/numactl")
+    args = SimpleNamespace(
+        numa_node=1,
+        cpu_cores="20-35",
+        load_mode="none",
+        llama_server=tmp_path / "llama-server",
+        cpu_port=18005,
+        threads=16,
+        batch_threads=16,
+        context=4096,
+        kv_type="f16",
+        flash_attn="on",
+        spec_type="ngram-simple",
+        spec_ngram_n=3,
+        spec_ngram_m=16,
+    )
+    cmd = benchmark.server_command(args, tmp_path / "student-q8_0.gguf")
+    assert cmd[cmd.index("-ctk") + 1] == "f16"
+    assert cmd[cmd.index("-ctv") + 1] == "f16"
+    assert cmd[cmd.index("--flash-attn") + 1] == "on"
+    assert cmd[cmd.index("--spec-type") + 1] == "ngram-simple"
+    assert cmd[cmd.index("--spec-ngram-simple-size-n") + 1] == "3"
+    assert cmd[cmd.index("--spec-ngram-simple-size-m") + 1] == "16"
+
+
+def test_common_prefix_ids_finds_shared_instruction_prefix():
+    rows = [
+        {"prompt_ids": [10, 20, 30, 100, 101]},
+        {"prompt_ids": [10, 20, 30, 200, 201]},
+        {"prompt_ids": [10, 20, 30, 300]},
+    ]
+    assert benchmark.common_prefix_ids(rows) == [10, 20, 30]
+    assert benchmark.common_prefix_ids(rows[:1]) == []
