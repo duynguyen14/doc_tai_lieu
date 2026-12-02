@@ -102,8 +102,6 @@ class ProductionOcrService:
             from app.assets import validate_assets
             validate_assets(self.settings, group="ocr")
             from app.models.onnx_page_classifier import OnnxPageClassifier
-            from app.models.paddle_ocr_engine import PaddleOcrEngine
-            from app.models.paddle_orientation import PaddleOrientationClassifier
 
             model_path = self.settings.page_classifier_model_resolved_path
             labels_path = self.settings.page_classifier_labels_resolved_path
@@ -119,14 +117,28 @@ class ProductionOcrService:
                 gpu_device_id=self.settings.ocr_runtime_gpu_device_id,
                 allow_cpu_fallback=classifier_device != DevicePreference.CUDA,
             )
-            self._ocr = PaddleOcrEngine(
-                self.settings,
-                device_override=DevicePreference.CPU,
-            )
-            self._orientation = PaddleOrientationClassifier(
-                self.settings,
-                device=self._ocr.effective_device,
-            )
+            if self.settings.cpu_ocr_engine == "onnxruntime":
+                from app.models.onnx_ocr_engine import OnnxSplitOcrEngine
+
+                self._ocr = OnnxSplitOcrEngine(self.settings)
+            else:
+                from app.models.paddle_ocr_engine import PaddleOcrEngine
+
+                self._ocr = PaddleOcrEngine(
+                    self.settings,
+                    device_override=DevicePreference.CPU,
+                )
+            if self.settings.cpu_orientation_onnx_model_path is not None:
+                from app.models.onnx_orientation import OnnxOrientationClassifier
+
+                self._orientation = OnnxOrientationClassifier(self.settings)
+            else:
+                from app.models.paddle_orientation import PaddleOrientationClassifier
+
+                self._orientation = PaddleOrientationClassifier(
+                    self.settings,
+                    device=self._ocr.effective_device,
+                )
             paddle_devices = {
                 self._ocr.effective_device,
                 self._orientation.effective_device,
@@ -500,16 +512,26 @@ class ProductionOcrService:
         reconstruction_ms = 0.0
         page_results: list[ProductionPageResult] = []
 
+        two_pass = bool(self.settings.cpu_two_pass_render_enabled)
         render_started = time.perf_counter()
         try:
-            rendered = self.renderer.render(pdf_path, include_png_bytes=False)
+            if two_pass:
+                rendered = self.renderer.render(
+                    pdf_path,
+                    include_png_bytes=False,
+                    dpi_override=self.settings.cpu_two_pass_low_dpi,
+                )
+            else:
+                rendered = self.renderer.render(pdf_path, include_png_bytes=False)
         except TypeError:
+            two_pass = False
             rendered = self.renderer.render(pdf_path)
         render_ms = (time.perf_counter() - render_started) * 1000
         LOGGER.info(
-            "OCR stage render filename=%r pages=%d elapsed_ms=%.1f",
+            "OCR stage render filename=%r pages=%d two_pass=%s elapsed_ms=%.1f",
             filename,
             len(rendered),
+            two_pass,
             render_ms,
         )
 
@@ -543,12 +565,62 @@ class ProductionOcrService:
             )
 
             passport_types = set(self.settings.production_passport_page_type_list)
+            target_types = set(self.settings.production_ocr_page_type_list)
             passport_rows = [
                 (page, prediction)
                 for page, prediction in zip(prepared_pages, predictions, strict=True)
                 if self.settings.production_passport_service_enabled
                 and prediction.label.value in passport_types
             ]
+            has_target_page = any(
+                prediction.label.value in target_types for prediction in predictions
+            )
+            fallback_all_pages = (
+                bool(prepared_pages) and not has_target_page and not passport_rows
+            )
+
+            if two_pass:
+                needed_numbers = [
+                    page.page_number
+                    for page, prediction in zip(prepared_pages, predictions, strict=True)
+                    if fallback_all_pages
+                    or prediction.label.value in target_types
+                    or (
+                        self.settings.production_passport_service_enabled
+                        and prediction.label.value in passport_types
+                    )
+                ]
+                if needed_numbers:
+                    high_started = time.perf_counter()
+                    high_rendered = self.renderer.render(
+                        pdf_path,
+                        include_png_bytes=False,
+                        page_numbers=needed_numbers,
+                    )
+                    by_page = {p.page_number: p for p in prepared_pages}
+                    for hi in high_rendered:
+                        target_page = by_page[hi.page_number]
+                        src_img = hi.pil_image.convert("RGB")
+                        if target_page.rotation_angle:
+                            hi_img = src_img.rotate(
+                                target_page.rotation_angle, expand=True, fillcolor="white"
+                            )
+                            src_img.close()
+                        else:
+                            hi_img = src_img
+                        target_page.image.close()
+                        target_page.image = hi_img
+                        target_page.width, target_page.height = hi_img.size
+                        target_page.content_detection = None
+                    render_high_ms = (time.perf_counter() - high_started) * 1000
+                    render_ms += render_high_ms
+                    LOGGER.info(
+                        "OCR stage render-pass2 filename=%r target_pages=%d elapsed_ms=%.1f",
+                        filename,
+                        len(needed_numbers),
+                        render_high_ms,
+                    )
+
             passport_started = time.perf_counter()
             passport_future = self._submit_passport_pages(
                 pages=[page for page, _prediction in passport_rows],
@@ -565,13 +637,6 @@ class ProductionOcrService:
 
             ocr_started = time.perf_counter()
             ocr_pages: list[_OcrPage] = []
-            target_types = set(self.settings.production_ocr_page_type_list)
-            has_target_page = any(
-                prediction.label.value in target_types for prediction in predictions
-            )
-            fallback_all_pages = (
-                bool(prepared_pages) and not has_target_page and not passport_rows
-            )
             if fallback_all_pages:
                 fallback_msg = (
                     "No page matched configured target page types "
@@ -806,6 +871,44 @@ class ProductionOcrService:
 
         assert self._orientation is not None
         output: list[_PreparedPage] = []
+        predict_batch = getattr(self._orientation, "predict_images", None)
+        if callable(predict_batch):
+            sources = [
+                (
+                    page.pil_image.convert("RGB")
+                    if page.pil_image is not None
+                    else load_rgb_bytes(page.image_bytes)
+                )
+                for page in pages
+            ]
+            preds = predict_batch(sources)
+            for page, source, prediction in zip(pages, sources, preds, strict=True):
+                if prediction.angle:
+                    rotated = source.rotate(prediction.angle, expand=True, fillcolor="white")
+                    source.close()
+                    encoded_bytes = png_bytes(rotated) if include_png_bytes else None
+                else:
+                    rotated = source
+                    encoded_bytes = (
+                        (page.image_bytes or png_bytes(rotated))
+                        if include_png_bytes
+                        else None
+                    )
+                width, height = rotated.size
+                output.append(
+                    _PreparedPage(
+                        page_number=page.page_number,
+                        image=rotated,
+                        image_bytes=encoded_bytes,
+                        width=width,
+                        height=height,
+                        rotation_angle=prediction.angle,
+                        orientation_confidence=prediction.confidence,
+                        content_detection=None,
+                    )
+                )
+            return output
+
         for page in pages:
             source = (
                 page.pil_image.convert("RGB")

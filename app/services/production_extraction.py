@@ -17,6 +17,7 @@ from app.services.exceptions import ProductionExtractionError
 from app.services.multi_source_aggregation import build_multi_source_output
 from app.services.pdf_renderer import PdfRenderer
 from app.services.cpu_student import CpuStudentRuntime as _StudentRuntime
+from app.services.cpu_student import LlamaServerStudentRuntime
 LOGGER = logging.getLogger(__name__)
 
 class ProductionExtractionService:
@@ -326,20 +327,25 @@ class ProductionExtractionService:
             return
         self._loading = True
         try:
-            self._student = _StudentRuntime(self.settings)
+            if self.settings.cpu_llama_server_url:
+                self._student = LlamaServerStudentRuntime(self.settings)
+                student_msg = f"Local CPU llama-server ({self.settings.cpu_llama_server_url}); no GPU runtime."
+            else:
+                self._student = _StudentRuntime(self.settings)
+                student_msg = "Local Transformers CPU; no vLLM or GPU runtime."
             self._http_client = httpx.Client(
                 timeout=self.settings.production_ocr_service_timeout_seconds
             )
             self._models = [ProductionModelStatus(
-                name="student_extractor", loaded=True, device="cpu",
+                name="student_extractor", loaded=True, device=self._student.device,
                 model=str(self._student.model_dir),
-                message="Local Transformers CPU; no vLLM or GPU runtime."
+                message=student_msg,
             )]
             if self.settings.production_warmup_models:
                 self._student.warmup()
             self._ready = True
             self._error = None
-            LOGGER.info("CPU student runtime ready model=%s", self._student.model_dir)
+            LOGGER.info("CPU student runtime ready device=%s model=%s", self._student.device, self._student.model_dir)
         except Exception as exc:
             self._error = str(exc)
             raise

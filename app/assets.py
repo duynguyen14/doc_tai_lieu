@@ -26,12 +26,30 @@ def asset_report(settings: Settings, group: str = "all") -> list[dict[str, Any]]
         check(f"{label}.parameters", directory / "inference.pdiparams")
         check(f"{label}.config", directory / "inference.yml")
 
+    def onnx_model(label: str, value: Path | None) -> None:
+        directory = settings.resolve_optional_project_path(value)
+        if directory is None:
+            check(label, None)
+            return
+        check(f"{label}.onnx", directory / "inference.onnx")
+        check(f"{label}.config", directory / "inference.yml")
+
     if group in {"all", "ocr"}:
         check("classifier", settings.page_classifier_model_resolved_path)
         check("classifier_labels", settings.page_classifier_labels_resolved_path)
-        paddle("detection", settings.ocr_detection_model_dir)
-        paddle("recognition", settings.ocr_recognition_model_dir)
-        paddle("orientation", settings.ocr_orientation_model_dir)
+        if settings.cpu_ocr_engine == "onnxruntime":
+            onnx_model("detection", settings.ocr_detection_model_dir)
+            onnx_model("recognition", settings.ocr_recognition_model_dir)
+        else:
+            paddle("detection", settings.ocr_detection_model_dir)
+            paddle("recognition", settings.ocr_recognition_model_dir)
+        if settings.cpu_orientation_onnx_model_path is not None:
+            check(
+                "orientation.onnx",
+                settings.resolve_optional_project_path(settings.cpu_orientation_onnx_model_path),
+            )
+        else:
+            paddle("orientation", settings.ocr_orientation_model_dir)
     if group == "mrz" or (group == "all" and settings.production_passport_service_enabled):
         check("mrz_detector", settings.passport_mrz_detector_model_resolved_path)
         paddle("mrz_recognition", settings.passport_mrz_ocr_model_resolved_path)
@@ -40,22 +58,29 @@ def asset_report(settings: Settings, group: str = "all") -> list[dict[str, Any]]
         directory = settings.production_student_model_path
         for name in ("config.json", "tokenizer_config.json", "tokenizer.json"):
             check(f"student.{name}", directory / name)
-        index = directory / "model.safetensors.index.json"
-        if index.is_file():
-            try:
-                mapping = json.loads(index.read_text(encoding="utf-8"))["weight_map"]
-                shards = set(mapping.values())
-                if not shards:
-                    raise ValueError("Empty safetensors index")
-                for shard in sorted(shards):
-                    path = (directory / shard).resolve()
-                    if not path.is_relative_to(directory.resolve()):
-                        raise ValueError("Shard path escapes model directory")
-                    check(f"student.{shard}", path)
-            except (ValueError, KeyError, TypeError) as exc:
-                checks.append({"name": "student.index", "path": str(index), "ok": False, "error": str(exc)})
+        if settings.cpu_llama_server_url:
+            if settings.cpu_llama_gguf_path is not None:
+                check(
+                    "student.gguf",
+                    settings.resolve_optional_project_path(settings.cpu_llama_gguf_path),
+                )
         else:
-            check("student.weights", directory / "model.safetensors")
+            index = directory / "model.safetensors.index.json"
+            if index.is_file():
+                try:
+                    mapping = json.loads(index.read_text(encoding="utf-8"))["weight_map"]
+                    shards = set(mapping.values())
+                    if not shards:
+                        raise ValueError("Empty safetensors index")
+                    for shard in sorted(shards):
+                        path = (directory / shard).resolve()
+                        if not path.is_relative_to(directory.resolve()):
+                            raise ValueError("Shard path escapes model directory")
+                        check(f"student.{shard}", path)
+                except (ValueError, KeyError, TypeError) as exc:
+                    checks.append({"name": "student.index", "path": str(index), "ok": False, "error": str(exc)})
+            else:
+                check("student.weights", directory / "model.safetensors")
     if group in {"all", "student"}:
         check("catalog", settings.resolve_project_path(settings.production_catalog_path))
     return checks

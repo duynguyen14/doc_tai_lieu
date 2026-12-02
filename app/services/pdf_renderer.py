@@ -13,7 +13,12 @@ class PdfRenderer:
         self._max_render_pixels = max_render_pixels
 
     def render(
-        self, pdf_path: Path, *, include_png_bytes: bool = True
+        self,
+        pdf_path: Path,
+        *,
+        include_png_bytes: bool = True,
+        dpi_override: int | None = None,
+        page_numbers: list[int] | None = None,
     ) -> list[RenderedPage]:
         try:
             import pymupdf
@@ -36,10 +41,19 @@ class PdfRenderer:
                     f"PDF has {document.page_count} pages; maximum is {self._max_pages}."
                 )
 
-            zoom = self._dpi / 72.0
+            effective_dpi = dpi_override if dpi_override is not None else self._dpi
+            zoom = effective_dpi / 72.0
             matrix = pymupdf.Matrix(zoom, zoom)
+            if page_numbers is None:
+                indices = list(range(document.page_count))
+            else:
+                indices = [
+                    pno - 1
+                    for pno in page_numbers
+                    if 1 <= pno <= document.page_count
+                ]
             pages: list[RenderedPage] = []
-            for page_index in range(document.page_count):
+            for page_index in indices:
                 page = document.load_page(page_index)
                 expected_width = max(1, round(page.rect.width * zoom))
                 expected_height = max(1, round(page.rect.height * zoom))

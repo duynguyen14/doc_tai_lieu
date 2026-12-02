@@ -125,6 +125,27 @@ class Settings(BaseSettings):
     passport_mrz_ocr_device: Literal[DevicePreference.CPU] = DevicePreference.CPU
     cpu_student_threads: int = Field(default=4, ge=1, le=128)
     cpu_student_interop_threads: int = Field(default=1, ge=1, le=16)
+    cpu_ocr_engine: Literal["paddle", "onnxruntime"] = "paddle"
+    cpu_ocr_detector_threads: int = Field(default=16, ge=1, le=128)
+    cpu_ocr_recognizer_threads: int = Field(default=4, ge=1, le=128)
+    cpu_ocr_limit_side_len: int = Field(default=1280, ge=320, le=8192)
+    cpu_orientation_onnx_model_path: Path | None = None
+    cpu_orientation_threads: int = Field(default=8, ge=1, le=128)
+    cpu_two_pass_render_enabled: bool = False
+    cpu_two_pass_low_dpi: int = Field(default=100, ge=72, le=200)
+    cpu_llama_server_url: str | None = None
+    cpu_llama_cache_prompt: bool = True
+    cpu_llama_timeout_seconds: float = Field(default=300.0, ge=1.0, le=3600.0)
+    cpu_llama_port: int = Field(default=18005, ge=1, le=65535)
+    cpu_llama_server_bin: Path | None = None
+    cpu_llama_gguf_path: Path | None = None
+    cpu_llama_threads: int = Field(default=8, ge=1, le=128)
+    cpu_llama_batch_threads: int = Field(default=20, ge=1, le=128)
+    cpu_llama_context: int = Field(default=4096, ge=512, le=32768)
+    cpu_llama_kv_type: Literal["f32", "f16", "q8_0"] = "f16"
+    cpu_llama_flash_attn: Literal["off", "on", "auto"] = "on"
+    cpu_llama_numa_node: int | None = None
+    cpu_llama_cpu_cores: str | None = None
     cpu_api_host: str = "0.0.0.0"
     cpu_api_port: int = Field(default=18002, ge=1, le=65535)
     cpu_ocr_port: int = Field(default=18001, ge=1, le=65535)
@@ -134,7 +155,14 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_private_urls(self):
         from urllib.parse import urlsplit
-        for value in (self.production_ocr_service_url, self.production_passport_service_url):
+        urls = [self.production_ocr_service_url, self.production_passport_service_url]
+        if self.cpu_llama_server_url:
+            parsed = urlsplit(self.cpu_llama_server_url)
+            if parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
+                raise ValueError("CPU llama-server must use a loopback URL.")
+            if parsed.port == 8005:
+                raise ValueError("CPU llama-server must not point to GPU vLLM port 8005.")
+        for value in urls:
             if urlsplit(value).hostname not in {"127.0.0.1", "localhost", "::1"}:
                 raise ValueError("CPU services must use loopback URLs, not the GPU production stack.")
         return self

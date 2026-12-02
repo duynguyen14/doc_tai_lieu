@@ -188,3 +188,64 @@ def test_cpu_ocr_and_orientation_disable_onednn_by_default(monkeypatch):
     assert len(calls) == 2
     assert all(call["enable_mkldnn"] is False for call in calls)
     assert all(call["device"] == "cpu" for call in calls)
+
+
+def test_cpu_llama_server_url_guards_against_gpu_and_remote_hosts():
+    with pytest.raises(ValidationError, match="loopback"):
+        Settings(_env_file=None, cpu_llama_server_url="http://192.168.10.127:18005")
+    with pytest.raises(ValidationError, match="8005"):
+        Settings(_env_file=None, cpu_llama_server_url="http://127.0.0.1:8005")
+    ok = Settings(_env_file=None, cpu_llama_server_url="http://127.0.0.1:18005")
+    assert ok.cpu_llama_server_url == "http://127.0.0.1:18005"
+
+
+def test_asset_report_validates_onnx_ocr_orientation_and_llama_gguf(tmp_path):
+    det = tmp_path / "det"
+    rec = tmp_path / "rec"
+    stu = tmp_path / "student"
+    for d in (det, rec, stu):
+        d.mkdir()
+    for d in (det, rec):
+        (d / "inference.onnx").write_bytes(b"onnx")
+        (d / "inference.yml").write_text("Global: {}")
+    ori = tmp_path / "ori.onnx"
+    ori.write_bytes(b"ori")
+    gguf = tmp_path / "student-q8_0.gguf"
+    gguf.write_bytes(b"gguf")
+    cls_m = tmp_path / "cls.onnx"
+    cls_l = tmp_path / "labels.json"
+    cls_m.write_bytes(b"cls")
+    cls_l.write_text("{}")
+    for name in ("config.json", "tokenizer_config.json", "tokenizer.json"):
+        (stu / name).write_text("{}")
+    settings = Settings(
+        _env_file=None,
+        page_classifier_model_path=cls_m,
+        page_classifier_labels_path=cls_l,
+        cpu_ocr_engine="onnxruntime",
+        ocr_detection_model_dir=det,
+        ocr_recognition_model_dir=rec,
+        cpu_orientation_onnx_model_path=ori,
+        production_student_model_dir=stu,
+        cpu_llama_server_url="http://127.0.0.1:18005",
+        cpu_llama_gguf_path=gguf,
+    )
+    validate_assets(settings, "ocr")
+    validate_assets(settings, "student")
+
+
+def test_compare_e2e_outputs_detects_exact_and_field_diffs():
+    from tools.benchmark_e2e_pdf_cpu_vs_gpu import compare_e2e_outputs
+
+    gpu = {
+        "multi_source_output": {"note": {"note_number": ["10/26"]}, "applicants": [{"full_name": ["A"]}]},
+        "compact_model_output": {"n": {"no": "10/26"}, "a": [{"nm": "A"}]},
+        "passport_results": [{"fields": {"document_number": "P123"}}],
+    }
+    cpu = copy_dict = json.loads(json.dumps(gpu))
+    assert compare_e2e_outputs(gpu, cpu)["multi_source_exact_match"] is True
+    copy_dict["multi_source_output"]["note"]["note_number"] = ["11/26"]
+    diff = compare_e2e_outputs(gpu, copy_dict)
+    assert diff["multi_source_exact_match"] is False
+    assert diff["multi_source_diff_count"] == 1
+    assert diff["passport_numbers_match"] is True

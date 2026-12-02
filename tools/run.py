@@ -48,8 +48,15 @@ def main() -> None:
     ports = [settings.cpu_api_port, settings.cpu_ocr_port]
     if settings.production_passport_service_enabled:
         ports.append(settings.cpu_mrz_port)
+    launch_llama = bool(
+        settings.cpu_llama_server_url
+        and settings.cpu_llama_server_bin
+        and settings.cpu_llama_gguf_path
+    )
+    if launch_llama:
+        ports.append(settings.cpu_llama_port)
     if len(ports) != len(set(ports)):
-        raise RuntimeError("CPU_API_PORT, CPU_OCR_PORT and CPU_MRZ_PORT must differ.")
+        raise RuntimeError("CPU service ports must differ.")
     for port in ports:
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", port))
@@ -64,7 +71,49 @@ def main() -> None:
     log_dir.mkdir(exist_ok=True)
     children = []
     logs = []
+    def _build_llama_cmd() -> list[str]:
+        import shutil
+
+        bin_path = settings.resolve_optional_project_path(settings.cpu_llama_server_bin)
+        gguf_path = settings.resolve_optional_project_path(settings.cpu_llama_gguf_path)
+        if bin_path is None or not bin_path.is_file():
+            raise RuntimeError(f"Missing CPU_LLAMA_SERVER_BIN: {bin_path}")
+        if gguf_path is None or not gguf_path.is_file():
+            raise RuntimeError(f"Missing CPU_LLAMA_GGUF_PATH: {gguf_path}")
+        prefix: list[str] = []
+        load_mode = "auto"
+        if settings.cpu_llama_numa_node is not None and settings.cpu_llama_cpu_cores:
+            numactl = shutil.which("numactl")
+            if numactl:
+                prefix = [
+                    numactl,
+                    f"--physcpubind={settings.cpu_llama_cpu_cores}",
+                    f"--membind={settings.cpu_llama_numa_node}",
+                ]
+                load_mode = "none"
+        return prefix + [
+            str(bin_path),
+            "-m", str(gguf_path),
+            "--host", "127.0.0.1",
+            "--port", str(settings.cpu_llama_port),
+            "-ngl", "0",
+            "-t", str(settings.cpu_llama_threads),
+            "-tb", str(settings.cpu_llama_batch_threads),
+            "-c", str(settings.cpu_llama_context),
+            "--parallel", "1",
+            "-ctk", settings.cpu_llama_kv_type,
+            "-ctv", settings.cpu_llama_kv_type,
+            "--flash-attn", settings.cpu_llama_flash_attn,
+            "--no-context-shift",
+            "--offline",
+            "--no-webui",
+            "--load-mode", load_mode,
+        ]
+
     services = []
+    if launch_llama:
+        services.append(("llama", None, None, "127.0.0.1", settings.cpu_llama_port,
+                         f"http://127.0.0.1:{settings.cpu_llama_port}/health", {}))
     if settings.production_passport_service_enabled:
         services.append(("mrz", args.ocr_python, "app.passport_mrz_main:app", "127.0.0.1", settings.cpu_mrz_port,
                          f"{settings.production_passport_service_base_url}/readiness", {}))
@@ -80,20 +129,39 @@ def main() -> None:
     try:
         for name, python, app, host, port, url, headers in services:
             child_env = env.copy()
-            if name != "api":
-                # Paddle owns its inference thread pool; don't multiply it by OMP.
-                child_env["OMP_NUM_THREADS"] = "1"
+            if name == "llama":
+                child_env["OMP_NUM_THREADS"] = str(settings.cpu_llama_threads)
                 child_env["OPENBLAS_NUM_THREADS"] = "1"
-                child_env["MKL_NUM_THREADS"] = str(settings.ocr_cpu_threads)
+                cmd = _build_llama_cmd()
+            else:
+                if name != "api":
+                    child_env["OMP_NUM_THREADS"] = "1"
+                    child_env["OPENBLAS_NUM_THREADS"] = "1"
+                    child_env["MKL_NUM_THREADS"] = str(settings.ocr_cpu_threads)
+                cmd = [python, "-m", "uvicorn", app, "--host", host, "--port", str(port), "--workers", "1"]
             output = (log_dir / f"cpu-{name}-{port}.log").open("a", encoding="utf-8")
             logs.append(output)
             child = subprocess.Popen(
-                [python, "-m", "uvicorn", app, "--host", host, "--port", str(port), "--workers", "1"],
-                cwd=PROJECT_ROOT, env=child_env, stdout=output, stderr=subprocess.STDOUT,
+                cmd, cwd=PROJECT_ROOT, env=child_env, stdout=output, stderr=subprocess.STDOUT,
             )
             children.append(child)
             print(f"Starting {name}: pid={child.pid} log={output.name}", flush=True)
-            wait_ready(url, child, settings.cpu_startup_timeout_seconds, headers, port)
+            if name == "llama":
+                deadline = time.monotonic() + settings.cpu_startup_timeout_seconds
+                while time.monotonic() < deadline:
+                    if child.poll() is not None:
+                        raise RuntimeError(f"llama-server exited with code {child.returncode}; see logs.")
+                    try:
+                        with urllib.request.urlopen(url, timeout=2) as resp:
+                            if resp.status == 200:
+                                break
+                    except Exception:
+                        pass
+                    time.sleep(0.5)
+                else:
+                    raise TimeoutError(f"llama-server startup exceeded {settings.cpu_startup_timeout_seconds}s")
+            else:
+                wait_ready(url, child, settings.cpu_startup_timeout_seconds, headers, port)
             print(f"Ready: {name}", flush=True)
         print(f"CPU API ready: http://127.0.0.1:{settings.cpu_api_port}/docs", flush=True)
         while True:
