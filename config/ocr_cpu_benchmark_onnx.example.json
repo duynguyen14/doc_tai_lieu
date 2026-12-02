@@ -1,0 +1,14 @@
+{
+  "baseline_id": "medium-onnx-t4",
+  "two_page_target_ms": 7000,
+  "max_cer_regression": 0.005,
+  "recognizer": {"name": "latin_PP-OCRv5_mobile_rec", "dir": "models/benchmark/recognition_onnx"},
+  "configurations": [
+    {"id": "medium-onnx-t4", "engine": "onnxruntime",
+     "detector": {"name": "PP-OCRv6_medium_det", "dir": "models/benchmark/medium_onnx"},
+     "threads": 4, "batch_size": 8, "limit_side_len": 1280},
+    {"id": "mobile-onnx-t4", "engine": "onnxruntime",
+     "detector": {"name": "PP-OCRv5_mobile_det", "dir": "models/benchmark/mobile_onnx"},
+     "threads": 4, "batch_size": 8, "limit_side_len": 1280}
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "baseline_id": "medium-paddle-t4",
+  "two_page_target_ms": 7000,
+  "max_cer_regression": 0.005,
+  "recognizer": {
+    "name": "latin_PP-OCRv5_mobile_rec",
+    "dir_env": "OCR_RECOGNITION_MODEL_DIR",
+    "dir": "models/ocr/recognition"
+  },
+  "configurations": [
+    {
+      "id": "medium-paddle-t4",
+      "engine": "paddle_static",
+      "detector": {"name": "PP-OCRv6_medium_det", "dir_env": "OCR_DETECTION_MODEL_DIR", "dir": "models/ocr/detection"},
+      "threads": 4, "batch_size": 8, "limit_side_len": 1280, "enable_mkldnn": false
+    },
+    {
+      "id": "small-paddle-t4",
+      "engine": "paddle_static",
+      "detector": {"name": "PP-OCRv6_small_det", "dir": "models/benchmark/PP-OCRv6_small_det"},
+      "threads": 4, "batch_size": 8, "limit_side_len": 1280, "enable_mkldnn": false
+    },
+    {
+      "id": "mobile-paddle-t4",
+      "engine": "paddle_static",
+      "detector": {"name": "PP-OCRv5_mobile_det", "dir": "models/benchmark/PP-OCRv5_mobile_det"},
+      "threads": 4, "batch_size": 8, "limit_side_len": 1280, "enable_mkldnn": false
+    }
+  ]
+}

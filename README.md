@@ -8,6 +8,11 @@ thư mục này sang repository Git riêng. Model và bộ wheel không đưa l�
 model và được ignore. Nếu clone bị thiếu `app/models`, kiểm tra `.gitignore`
 đã dùng `/models/` thay vì `models/`, rồi commit bổ sung toàn bộ `app/models/*.py`.
 
+Tool export dữ liệu thật đã review từ Windows, chuyển gói riêng qua SCP và
+benchmark OCR CPU/Paddle/ONNX được hướng dẫn tại
+[docs/ocr_cpu_benchmark.md](docs/ocr_cpu_benchmark.md). Đây là công cụ offline
+riêng; không thay đổi API production, không tự tải model hoặc sửa DB.
+
 Luồng giữ cùng prompt short-key v8, tokenizer, reconstruction, MRZ parser,
 catalog alias/fuzzy và JSON mảng của production:
 
