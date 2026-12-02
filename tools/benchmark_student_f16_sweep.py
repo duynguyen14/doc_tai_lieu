@@ -45,6 +45,21 @@ PROFILES = [
             "none",
         ],
     ),
+    (
+        "f16-t16-numa1",
+        [
+            "--threads",
+            "16",
+            "--batch-threads",
+            "16",
+            "--numa-node",
+            "1",
+            "--cpu-cores",
+            "20-35",
+            "--load-mode",
+            "none",
+        ],
+    ),
 ]
 
 

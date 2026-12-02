@@ -84,9 +84,11 @@ weight values does not guarantee identical inference across runtimes.
   --output-dir output/student_llama_f16_v1 --execute
 ```
 
-The sweep runs three five-record pilots serially: 16/16 threads unbound with
+The sweep runs four five-record pilots serially: 16/16 threads unbound with
 automatic loading; then 8/16 and 16/16 threads pinned to physical cores 0-15 and
-memory node 0. Confirm the host topology first; these presets target this server,
+memory node 0; finally 16/16 threads on cores 20-35 and memory node 1. The host has
+32 GB on node 0 and 64 GB on node 1, so both placements are measured. Confirm the
+host topology first; these presets target this server,
 not the 8-vCPU Windows VM. `numactl` is required for both CPU and memory placement.
 The pinned trials use `--load-mode none` to allocate private local weights rather
 than reuse mmap pages already cached on another NUMA node. No global cache drop.
@@ -98,3 +100,7 @@ is still measured on all 41 records for diagnosis and is explicitly not eligible
 for deployment. A five-record pilot cannot establish production quality. Reports
 include the exact command, precision, thread counts, placement, source hashes,
 prompt/generation timings and field-by-field regressions. No API is replaced.
+Use `--resume` to reuse complete trials only when their exact server configuration,
+dataset checksum, model provenance and quality/reference checks match. Incomplete
+trial directories are not overwritten. Sequential port checks allow TIME_WAIT
+connections left by the stopped owned server and still reject active listeners.
