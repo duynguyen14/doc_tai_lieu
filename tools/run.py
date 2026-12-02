@@ -138,7 +138,33 @@ def main() -> None:
                     child_env["OMP_NUM_THREADS"] = "1"
                     child_env["OPENBLAS_NUM_THREADS"] = "1"
                     child_env["MKL_NUM_THREADS"] = str(settings.ocr_cpu_threads)
-                cmd = [python, "-m", "uvicorn", app, "--host", host, "--port", str(port), "--workers", "1"]
+                prefix = []
+                if (
+                    name == "ocr"
+                    and settings.cpu_ocr_numa_node is not None
+                    and settings.cpu_ocr_cpu_cores
+                ):
+                    import shutil
+
+                    numactl = shutil.which("numactl")
+                    if numactl:
+                        prefix = [
+                            numactl,
+                            f"--physcpubind={settings.cpu_ocr_cpu_cores}",
+                            f"--membind={settings.cpu_ocr_numa_node}",
+                        ]
+                cmd = prefix + [
+                    python,
+                    "-m",
+                    "uvicorn",
+                    app,
+                    "--host",
+                    host,
+                    "--port",
+                    str(port),
+                    "--workers",
+                    "1",
+                ]
             output = (log_dir / f"cpu-{name}-{port}.log").open("a", encoding="utf-8")
             logs.append(output)
             child = subprocess.Popen(

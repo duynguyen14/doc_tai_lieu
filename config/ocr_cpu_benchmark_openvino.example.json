@@ -1,0 +1,77 @@
+{
+  "baseline_id": "medium-onnx-det16-rec4",
+  "two_page_target_ms": 6000,
+  "max_cer_regression": 0.002,
+  "recognizer": {
+    "name": "latin_PP-OCRv5_mobile_rec",
+    "dir_env": "OCR_RECOGNITION_MODEL_DIR",
+    "dir": "models/benchmark/recognition_checkpoint_v3/onnx"
+  },
+  "configurations": [
+    {
+      "id": "medium-onnx-det16-rec4",
+      "engine": "onnxruntime",
+      "detector": {
+        "name": "PP-OCRv6_medium_det",
+        "dir_env": "OCR_DETECTION_MODEL_DIR",
+        "dir": "models/benchmark/medium_onnx"
+      },
+      "detector_threads": 16,
+      "recognizer_threads": 4,
+      "batch_size": 8,
+      "limit_side_len": 1280
+    },
+    {
+      "id": "medium-ov-det8-rec4",
+      "engine": "openvino",
+      "detector": {
+        "name": "PP-OCRv6_medium_det",
+        "dir_env": "OCR_DETECTION_MODEL_DIR",
+        "dir": "models/benchmark/medium_onnx"
+      },
+      "detector_threads": 8,
+      "recognizer_threads": 4,
+      "batch_size": 8,
+      "limit_side_len": 1280
+    },
+    {
+      "id": "medium-ov-det12-rec4",
+      "engine": "openvino",
+      "detector": {
+        "name": "PP-OCRv6_medium_det",
+        "dir_env": "OCR_DETECTION_MODEL_DIR",
+        "dir": "models/benchmark/medium_onnx"
+      },
+      "detector_threads": 12,
+      "recognizer_threads": 4,
+      "batch_size": 8,
+      "limit_side_len": 1280
+    },
+    {
+      "id": "medium-ov-det16-rec4",
+      "engine": "openvino",
+      "detector": {
+        "name": "PP-OCRv6_medium_det",
+        "dir_env": "OCR_DETECTION_MODEL_DIR",
+        "dir": "models/benchmark/medium_onnx"
+      },
+      "detector_threads": 16,
+      "recognizer_threads": 4,
+      "batch_size": 8,
+      "limit_side_len": 1280
+    },
+    {
+      "id": "medium-ov-det20-rec4",
+      "engine": "openvino",
+      "detector": {
+        "name": "PP-OCRv6_medium_det",
+        "dir_env": "OCR_DETECTION_MODEL_DIR",
+        "dir": "models/benchmark/medium_onnx"
+      },
+      "detector_threads": 20,
+      "recognizer_threads": 4,
+      "batch_size": 8,
+      "limit_side_len": 1280
+    }
+  ]
+}

@@ -117,7 +117,11 @@ class ProductionOcrService:
                 gpu_device_id=self.settings.ocr_runtime_gpu_device_id,
                 allow_cpu_fallback=classifier_device != DevicePreference.CUDA,
             )
-            if self.settings.cpu_ocr_engine == "onnxruntime":
+            if self.settings.cpu_ocr_engine == "openvino":
+                from app.models.openvino_ocr_engine import OpenVinoSplitOcrEngine
+
+                self._ocr = OpenVinoSplitOcrEngine(self.settings)
+            elif self.settings.cpu_ocr_engine == "onnxruntime":
                 from app.models.onnx_ocr_engine import OnnxSplitOcrEngine
 
                 self._ocr = OnnxSplitOcrEngine(self.settings)

@@ -249,3 +249,35 @@ def test_compare_e2e_outputs_detects_exact_and_field_diffs():
     assert diff["multi_source_exact_match"] is False
     assert diff["multi_source_diff_count"] == 1
     assert diff["passport_numbers_match"] is True
+
+
+def test_openvino_ocr_config_and_assets_validate(tmp_path):
+    det = tmp_path / "det"
+    rec = tmp_path / "rec"
+    for d in (det, rec):
+        d.mkdir()
+        (d / "inference.onnx").write_bytes(b"onnx")
+        (d / "inference.yml").write_text("Global: {}")
+    ori = tmp_path / "ori.onnx"
+    ori.write_bytes(b"ori")
+    cls_m = tmp_path / "cls.onnx"
+    cls_l = tmp_path / "labels.json"
+    cls_m.write_bytes(b"cls")
+    cls_l.write_text("{}")
+    settings = Settings(
+        _env_file=None,
+        page_classifier_model_path=cls_m,
+        page_classifier_labels_path=cls_l,
+        cpu_ocr_engine="openvino",
+        cpu_ocr_page_workers=2,
+        cpu_ocr_numa_node=1,
+        cpu_ocr_cpu_cores="20-39",
+        ocr_detection_model_dir=det,
+        ocr_recognition_model_dir=rec,
+        cpu_orientation_onnx_model_path=ori,
+    )
+    validate_assets(settings, "ocr")
+    assert settings.cpu_ocr_engine == "openvino"
+    assert settings.cpu_ocr_page_workers == 2
+    assert settings.cpu_ocr_numa_node == 1
+    assert settings.cpu_ocr_cpu_cores == "20-39"

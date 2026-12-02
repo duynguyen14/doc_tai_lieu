@@ -37,7 +37,7 @@ def asset_report(settings: Settings, group: str = "all") -> list[dict[str, Any]]
     if group in {"all", "ocr"}:
         check("classifier", settings.page_classifier_model_resolved_path)
         check("classifier_labels", settings.page_classifier_labels_resolved_path)
-        if settings.cpu_ocr_engine == "onnxruntime":
+        if settings.cpu_ocr_engine in {"onnxruntime", "openvino"}:
             onnx_model("detection", settings.ocr_detection_model_dir)
             onnx_model("recognition", settings.ocr_recognition_model_dir)
         else:

@@ -125,10 +125,13 @@ class Settings(BaseSettings):
     passport_mrz_ocr_device: Literal[DevicePreference.CPU] = DevicePreference.CPU
     cpu_student_threads: int = Field(default=4, ge=1, le=128)
     cpu_student_interop_threads: int = Field(default=1, ge=1, le=16)
-    cpu_ocr_engine: Literal["paddle", "onnxruntime"] = "paddle"
+    cpu_ocr_engine: Literal["paddle", "onnxruntime", "openvino"] = "paddle"
     cpu_ocr_detector_threads: int = Field(default=16, ge=1, le=128)
     cpu_ocr_recognizer_threads: int = Field(default=4, ge=1, le=128)
     cpu_ocr_limit_side_len: int = Field(default=1280, ge=320, le=8192)
+    cpu_ocr_page_workers: int = Field(default=1, ge=1, le=8)
+    cpu_ocr_numa_node: int | None = None
+    cpu_ocr_cpu_cores: str | None = None
     cpu_orientation_onnx_model_path: Path | None = None
     cpu_orientation_threads: int = Field(default=8, ge=1, le=128)
     cpu_two_pass_render_enabled: bool = False

@@ -20,7 +20,7 @@ def local_model(spec: dict, env: dict, root: Path, engine: str) -> dict:
         path = root / path
     path = path.resolve()
     required = [path / "inference.yml"]
-    if engine == "onnxruntime":
+    if engine in {"onnxruntime", "openvino"}:
         required.append(path / "inference.onnx")
     else:
         required += [
@@ -37,7 +37,7 @@ def local_model(spec: dict, env: dict, root: Path, engine: str) -> dict:
         for p in sorted(files)
     ]
     origin = [{"path": item["path"], "sha256": item["sha256"]} for item in inventory]
-    if engine == "onnxruntime" and (path / "conversion.json").is_file():
+    if engine in {"onnxruntime", "openvino"} and (path / "conversion.json").is_file():
         conversion = json.loads((path / "conversion.json").read_text(encoding="utf-8"))
         if conversion["onnx_sha256"] != digest(path / "inference.onnx"):
             raise ValueError("Converted ONNX model no longer matches its provenance")
@@ -69,8 +69,8 @@ def prepare_cases(profile: dict, env: dict, root: Path, selected: list[str]) -> 
         if selected and name not in selected:
             continue
         engine = config.get("engine", "paddle_static")
-        if engine not in {"paddle_static", "onnxruntime"}:
-            raise ValueError("Only paddle_static and onnxruntime CPU engines are supported")
+        if engine not in {"paddle_static", "onnxruntime", "openvino"}:
+            raise ValueError("Only paddle_static, onnxruntime, and openvino CPU engines are supported")
         for key, default, maximum in [
             ("threads", 4, 128),
             ("detector_threads", config.get("threads", 4), 128),
@@ -162,9 +162,28 @@ class SplitCpuOcr:
                 paddle_pdx_model_source="BOS", paddle_pdx_disable_model_source_check=True
             )
         )
-        from paddleocr import TextDetection, TextRecognition
-
         self.case = case
+        self._ov_engine = None
+        if case["engine"] == "openvino":
+            from app.models.openvino_ocr_engine import OpenVinoSplitOcrEngine
+
+            self._ov_engine = OpenVinoSplitOcrEngine.from_paths(
+                det_dir=Path(case["detector"]["dir"]),
+                rec_dir=Path(case["recognizer"]["dir"]),
+                det_name=case["detector"]["name"],
+                rec_name=case["recognizer"]["name"],
+                limit_side_len=case["limit_side_len"],
+                det_threads=case.get("detector_threads", case["threads"]),
+                rec_threads=case.get("recognizer_threads", case["threads"]),
+                batch_size=case["batch_size"],
+                min_confidence=0.0,
+                page_workers=1,
+            )
+            self.detector = None
+            self.recognizer = None
+            return
+
+        from paddleocr import TextDetection, TextRecognition
 
         def settings(stage):
             threads = case.get(f"{stage}_threads", case["threads"])
@@ -197,6 +216,17 @@ class SplitCpuOcr:
         )
 
     def predict(self, image) -> tuple[list[dict], dict]:
+        if self._ov_engine is not None:
+            tokens, timings = self._ov_engine.predict_image_with_timings(image, parallel=False)
+            predictions = [
+                {
+                    "bbox": list(tok.bbox),
+                    "text": tok.text,
+                    "confidence": float(tok.confidence),
+                }
+                for tok in tokens
+            ]
+            return predictions, timings
         import numpy as np
 
         start = time.perf_counter()
@@ -253,5 +283,8 @@ class SplitCpuOcr:
         }
 
     def close(self):
+        if self._ov_engine is not None:
+            self._ov_engine.close()
+            return
         self.recognizer.close()
         self.detector.close()
