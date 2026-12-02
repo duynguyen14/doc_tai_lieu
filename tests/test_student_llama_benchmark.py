@@ -9,6 +9,8 @@ import pytest
 from tools.benchmark_student_llama import freeze_records, paired_diff, score, summarize
 from tools.export_student_gguf import inspect_f32, model_inventory
 
+from tools import benchmark_student_llama as benchmark
+
 
 def target(number="unit-A"):
     return {"n": {"no": number, "snd": None, "rt": None}, "a": []}
@@ -69,6 +71,38 @@ def test_source_inventory_covers_separate_hf_chat_template(tmp_path):
     assert before[0]["path"] == "chat_template.jinja"
     (tmp_path / "chat_template.jinja").write_text("changed-template")
     assert before != model_inventory(tmp_path)
+
+
+def test_gpu_identity_uses_process_start_and_never_records_api_keys(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    proc = tmp_path / "proc"
+    (proc / "101/task/101").mkdir(parents=True)
+    (proc / "stat").write_text("btime 1000\n")
+    fields = ["S"] + ["0"] * 18 + ["250"] + ["0"] * 5
+    (proc / "101/stat").write_text("101 (gpu server with spaces) " + " ".join(fields))
+    (proc / "101/comm").write_text("python\n")
+    (proc / "101/cmdline").write_bytes(b"python\0--dtype\0bfloat16\0--api-key\0unit-secret\0")
+    (proc / "101/task/101/children").write_text("")
+    monkeypatch.setattr(
+        benchmark,
+        "Path",
+        lambda value: proc / str(value)[6:] if str(value).startswith("/proc/") else Path(value),
+    )
+    monkeypatch.setattr(benchmark.os, "sysconf", lambda _: 100)
+    monkeypatch.setattr(
+        benchmark.subprocess,
+        "run",
+        lambda *a, **k: SimpleNamespace(
+            stdout='LISTEN 0 2048 127.0.0.1:8005 0.0.0.0:* users:(("python",pid=101,fd=12))\n'
+        ),
+    )
+    first = benchmark.gpu_process_snapshot("http://127.0.0.1:8005")
+    assert first == benchmark.gpu_process_snapshot("http://127.0.0.1:8005")
+    assert first[0]["started_unix"] == 1002.5
+    assert first[0]["dtype"] == "bfloat16"
+    assert "unit-secret" not in json.dumps(first)
+    assert "api-key" not in json.dumps(first)
 
 
 def test_frozen_eval_does_not_put_assistant_answer_in_prompt(tmp_path):
