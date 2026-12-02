@@ -73,6 +73,8 @@ def prepare_cases(profile: dict, env: dict, root: Path, selected: list[str]) -> 
             raise ValueError("Only paddle_static and onnxruntime CPU engines are supported")
         for key, default, maximum in [
             ("threads", 4, 128),
+            ("detector_threads", config.get("threads", 4), 128),
+            ("recognizer_threads", config.get("threads", 4), 128),
             ("batch_size", 8, 256),
             ("limit_side_len", 1280, 8192),
         ]:
@@ -83,6 +85,8 @@ def prepare_cases(profile: dict, env: dict, root: Path, selected: list[str]) -> 
             **config,
             "engine": engine,
             "threads": config.get("threads", 4),
+            "detector_threads": config.get("detector_threads", config.get("threads", 4)),
+            "recognizer_threads": config.get("recognizer_threads", config.get("threads", 4)),
             "batch_size": config.get("batch_size", 8),
             "limit_side_len": config.get("limit_side_len", 1280),
         }
@@ -161,28 +165,35 @@ class SplitCpuOcr:
         from paddleocr import TextDetection, TextRecognition
 
         self.case = case
-        common = {
-            "device": "cpu",
-            "engine": case["engine"],
-            "enable_hpi": False,
-            "enable_mkldnn": bool(case.get("enable_mkldnn", False)),
-            "cpu_threads": case["threads"],
-        }
-        if case["engine"] == "onnxruntime":
-            common["engine_config"] = {
-                "providers": ["CPUExecutionProvider"],
-                "intra_op_num_threads": case["threads"],
-                "inter_op_num_threads": 1,
+
+        def settings(stage):
+            threads = case.get(f"{stage}_threads", case["threads"])
+            options = {
+                "device": "cpu",
+                "engine": case["engine"],
+                "enable_hpi": False,
+                "enable_mkldnn": bool(case.get("enable_mkldnn", False)),
+                "cpu_threads": threads,
             }
+            if case["engine"] == "onnxruntime":
+                options["engine_config"] = {
+                    "providers": ["CPUExecutionProvider"],
+                    "intra_op_num_threads": threads,
+                    "inter_op_num_threads": 1,
+                }
+            return options
+
         self.detector = TextDetection(
             model_name=case["detector"]["name"],
             model_dir=case["detector"]["dir"],
             limit_side_len=case["limit_side_len"],
             limit_type="max",
-            **common,
+            **settings("detector"),
         )
         self.recognizer = TextRecognition(
-            model_name=case["recognizer"]["name"], model_dir=case["recognizer"]["dir"], **common
+            model_name=case["recognizer"]["name"],
+            model_dir=case["recognizer"]["dir"],
+            **settings("recognizer"),
         )
 
     def predict(self, image) -> tuple[list[dict], dict]:

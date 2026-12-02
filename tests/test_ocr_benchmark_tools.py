@@ -388,6 +388,15 @@ def test_profile_rejects_gpu_engine_and_invalid_thread_budget(tmp_path):
     config.update(engine="paddle_static", threads=0)
     with pytest.raises(ValueError, match="threads"):
         prepare_cases(profile, {}, tmp_path, [])
+    config.update(threads=4, detector_threads=129)
+    with pytest.raises(ValueError, match="detector_threads"):
+        prepare_cases(profile, {}, tmp_path, [])
+    config.update(detector_threads=16, recognizer_threads=0)
+    with pytest.raises(ValueError, match="recognizer_threads"):
+        prepare_cases(profile, {}, tmp_path, [])
+    config.update(recognizer_threads=4)
+    case = prepare_cases(profile, {}, tmp_path, [])[0]
+    assert (case["threads"], case["detector_threads"], case["recognizer_threads"]) == (4, 16, 4)
 
 
 def test_conversion_plan_does_not_create_output_or_import_models(tmp_path, monkeypatch):
@@ -445,6 +454,8 @@ def test_onnx_adapter_pins_cpu_and_restores_width_sorted_crop_order(tmp_path, mo
     case = {
         "engine": "onnxruntime",
         "threads": 4,
+        "detector_threads": 16,
+        "recognizer_threads": 4,
         "batch_size": 2,
         "limit_side_len": 1280,
         "detector": {"name": "test-det", "dir": str(tmp_path)},
@@ -455,6 +466,8 @@ def test_onnx_adapter_pins_cpu_and_restores_width_sorted_crop_order(tmp_path, mo
     assert [p["text"] for p in predictions] == ["20", "5"]
     assert all(c["device"] == "cpu" for c in calls)
     assert all(c["engine_config"]["providers"] == ["CPUExecutionProvider"] for c in calls)
+    assert [c["cpu_threads"] for c in calls] == [16, 4]
+    assert [c["engine_config"]["intra_op_num_threads"] for c in calls] == [16, 4]
     assert timing["ocr_total_ms"] >= timing["recognition_ms"]
     engine.close()
 

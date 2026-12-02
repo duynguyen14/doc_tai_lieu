@@ -175,6 +175,8 @@ def worker(args) -> int:
                             "page": page["id"],
                             "status": record["status"],
                             "ocr_ms": record.get("timings", {}).get("ocr_total_ms"),
+                            "detection_ms": record.get("timings", {}).get("detection_ms"),
+                            "recognition_ms": record.get("timings", {}).get("recognition_ms"),
                         }
                     ),
                     flush=True,
@@ -215,6 +217,10 @@ def comparison(
                 for key in ["engine", "threads", "batch_size", "limit_side_len"]
             },
         }
+        for stage in ["detector", "recognizer"]:
+            row[f"{stage}_threads"] = result["config"].get(
+                f"{stage}_threads", result["config"].get("threads", 4)
+            )
         if result["status"] == "ok":
             row.update(
                 cer=result["quality"]["cer"],
@@ -224,6 +230,9 @@ def comparison(
                     "p95_ms"
                 ],
                 rss_peak_mib=result.get("rss_peak_sampled_mib"),
+                detection_mean_ms=result["timings"]["detection_ms"]["mean_ms"],
+                recognition_mean_ms=result["timings"]["recognition_ms"]["mean_ms"],
+                ocr_mean_ms=result["timings"]["ocr_total_ms"]["mean_ms"],
             )
             measured = row["fully_reviewed_two_page_p95_ms"]
             row["two_page_speed_goal"] = (
@@ -376,11 +385,16 @@ def main() -> None:
         "status",
         "engine",
         "threads",
+        "detector_threads",
+        "recognizer_threads",
         "batch_size",
         "limit_side_len",
         "cer",
         "digit_exact",
         "ocr_page_p95_ms",
+        "detection_mean_ms",
+        "recognition_mean_ms",
+        "ocr_mean_ms",
         "fully_reviewed_two_page_p95_ms",
         "rss_peak_mib",
         "two_page_speed_goal",

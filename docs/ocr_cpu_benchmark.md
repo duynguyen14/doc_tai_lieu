@@ -150,6 +150,15 @@ Each configuration gets a fresh worker process, fixed thread settings and hidden
 CUDA devices. Paddle runs with `device=cpu`; ONNX Runtime uses only
 `CPUExecutionProvider`. The existing GPU and CPU APIs are not called.
 
+To isolate detector thread tuning, keep `threads: 4` (process OMP/MKL/OpenBLAS),
+`recognizer_threads: 4`, the recognizer weights, batch size, detector image limit
+and thresholds unchanged. Set only `detector_threads: 8` or `16` in each candidate
+configuration. These stage-specific values control their separate inference
+sessions; older profiles without these values retain the shared `threads` default.
+Per-page logs and comparison reports include detector and recognition timings.
+Run candidates sequentially, then compare with the completed four-thread report
+using `tools.compare_ocr_cpu_benchmarks`; no production settings are changed.
+
 The split adapter fixes detector image limits and uses the same recognizer across
 detector cases. Its perspective crop and width-bucketed recognition are in RAM.
 The baseline is the medium model through THIS same adapter, not a claim that it
