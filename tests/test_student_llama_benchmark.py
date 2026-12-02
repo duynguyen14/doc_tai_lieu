@@ -214,3 +214,106 @@ def test_frozen_eval_does_not_put_assistant_answer_in_prompt(tmp_path):
     assert records[0]["expected"]["n"]["no"] == "answer-must-not-leak"
     with pytest.raises(ValueError, match="truncate"):
         freeze_records(path, Tokenizer(), 9, 8)
+
+
+def test_quantized_gguf_inspection_accepts_q8_0_and_rejects_other_types(tmp_path, monkeypatch):
+    from tools.quantize_student_gguf import inspect_quantized
+
+    fake = SimpleNamespace(
+        tensors=[
+            SimpleNamespace(tensor_type=SimpleNamespace(name=name), n_elements=4)
+            for name in ["Q8_0", "F32", "F16"]
+        ]
+    )
+    monkeypatch.setitem(sys.modules, "gguf", SimpleNamespace(GGUFReader=lambda _: fake))
+    result = inspect_quantized(tmp_path / "student-q8_0.gguf", tmp_path, "Q8_0")
+    assert result["parameters"] == 12
+    assert result["tensor_types"] == {"Q8_0": 1, "F32": 1, "F16": 1}
+
+    fake.tensors[0].tensor_type.name = "F16"
+    with pytest.raises(ValueError, match="Q8_0"):
+        inspect_quantized(tmp_path / "student-q8_0.gguf", tmp_path, "Q8_0")
+
+    fake.tensors[0].tensor_type.name = "Q4_K"
+    with pytest.raises(ValueError, match="Q8_0"):
+        inspect_quantized(tmp_path / "student-q8_0.gguf", tmp_path, "Q8_0")
+
+
+def test_validate_gguf_export_separates_unquantized_from_q8_0(tmp_path):
+    from tools.ocr_benchmark_bundle import digest
+
+    gguf_file = tmp_path / "student-q8_0.gguf"
+    gguf_file.write_bytes(b"unit-q8-gguf")
+    export = {
+        "output_type": "Q8_0",
+        "quantization": "Q8_0",
+        "gguf_filename": "student-q8_0.gguf",
+        "tensor_types": {"Q8_0": 197, "F32": 113},
+        "source_f16_sha256": "abc123",
+        "gguf_sha256": digest(gguf_file),
+    }
+    with pytest.raises(ValueError, match="allow-quantized"):
+        benchmark.validate_gguf_export(export, tmp_path, allow_quantized=False)
+
+    precision, path = benchmark.validate_gguf_export(export, tmp_path, allow_quantized=True)
+    assert precision == "Q8_0"
+    assert path == gguf_file
+
+    del export["source_f16_sha256"]
+    with pytest.raises(ValueError, match="source_f16_sha256"):
+        benchmark.validate_gguf_export(export, tmp_path, allow_quantized=True)
+
+
+def test_three_way_summary_tracks_baseline_diff_and_field_breakdown():
+    expected = target("123/26")
+    expected["n"]["snd"] = "Embassy A"
+    gpu_val = copy.deepcopy(expected)
+    f16_val = copy.deepcopy(expected)
+    f16_val["n"]["snd"] = "Embassy A (wrong)"
+    q8_val = copy.deepcopy(expected)
+    q8_val["n"]["no"] = "999/26"
+
+    gpu = scored(gpu_val, expected)
+    base = scored(f16_val, expected)
+    cpu = scored(q8_val, expected)
+    row = {
+        "id": "rec-1",
+        "gpu": gpu,
+        "cpu": cpu,
+        "baseline": base,
+        "expected": expected,
+        "diff": paired_diff(gpu, cpu, expected),
+        "diff_vs_baseline": paired_diff(base, cpu, expected),
+    }
+    summary = summarize([row])
+    assert summary["vs_baseline"]["identical_json"] == 0
+    assert summary["vs_baseline"]["field_regressions"] == 1
+    assert summary["vs_baseline"]["regression_fields"] == ["no"]
+    assert summary["vs_baseline"]["field_improvements"] == 1
+    assert summary["vs_baseline"]["improvement_fields"] == ["snd"]
+    assert summary["vs_baseline"]["no_regression_gate"] == "FAIL_DO_NOT_DEPLOY"
+    assert summary["field_breakdown"]["cpu"]["no"]["correct"] == 0
+    assert summary["field_breakdown"]["cpu"]["snd"]["correct"] == 1
+    assert summary["field_breakdown"]["baseline"]["no"]["correct"] == 1
+    assert summary["field_breakdown"]["baseline"]["snd"]["correct"] == 0
+
+
+def test_process_memory_snapshot_parses_proc_status(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    proc = tmp_path / "proc" / "4242"
+    proc.mkdir(parents=True)
+    (proc / "status").write_text("Name:\tllama-server\nVmHWM:\t 2048000 kB\nVmRSS:\t 1900000 kB\n")
+    monkeypatch.setattr(
+        benchmark,
+        "Path",
+        lambda value: tmp_path / str(value)[1:] if str(value).startswith("/proc/") else Path(value),
+    )
+    snap = benchmark.process_memory_snapshot(4242)
+    assert snap == {
+        "pid": 4242,
+        "vm_hwm_kb": 2048000,
+        "vm_hwm_mib": 2000.0,
+        "rss_kb": 1900000,
+        "rss_mib": 1855.47,
+    }

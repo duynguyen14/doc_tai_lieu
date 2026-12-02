@@ -28,6 +28,7 @@ from app.services.student_model_runtime import (
 from tools.export_student_gguf import model_inventory
 from tools.ocr_benchmark_bundle import digest
 from tools.ocr_benchmark_metrics import latency
+from tools.quantize_student_gguf import SUPPORTED_QUANT_TYPES
 
 
 def post(url, payload, timeout=600):
@@ -199,41 +200,176 @@ def paired_diff(gpu, cpu, expected):
     }
 
 
-def summarize(rows):
-    summary = {"total": len(rows), "backends": {}}
-    for backend in ["gpu", "cpu"]:
-        values = [r[backend] for r in rows]
-        correct = sum(v["correct_fields"] for v in values)
-        expected = sum(v["expected_fields"] for v in values)
-        predicted = sum(v["predicted_fields"] for v in values)
-        summary["backends"][backend] = {
-            "json_valid": sum(v["json_valid"] for v in values),
-            "schema_valid": sum(v["schema_valid"] for v in values),
-            "exact_matches": sum(v["exact"] for v in values),
-            "applicant_count_matches": sum(v["applicant_count_match"] for v in values),
-            "correct_fields": correct,
-            "expected_fields": expected,
-            "predicted_fields": predicted,
-            "field_f1": 2 * correct / (expected + predicted) if expected + predicted else 0,
-            "latency": latency([v["elapsed_ms"] for v in values]),
-            "generated_tokens": sum(v["generated_tokens"] for v in values),
+def field_alias(path: str) -> str:
+    return path.rsplit(".", 1)[-1]
+
+
+def summarize_field_breakdown(rows: list[dict], backend: str) -> dict[str, dict]:
+    counts: dict[str, dict[str, int]] = {}
+    for row in rows:
+        expected = flatten(row["expected"]) if "expected" in row else {}
+        pred_obj = row[backend]["prediction"] if row[backend]["schema_valid"] else {}
+        predicted = flatten(pred_obj) if pred_obj else {}
+        for key in set(expected) | set(predicted):
+            alias = field_alias(key)
+            bucket = counts.setdefault(alias, {"expected": 0, "predicted": 0, "correct": 0})
+            if key in expected:
+                bucket["expected"] += 1
+            if key in predicted:
+                bucket["predicted"] += 1
+            if key in expected and key in predicted and predicted[key] == expected[key]:
+                bucket["correct"] += 1
+    breakdown: dict[str, dict] = {}
+    for alias in sorted(counts):
+        item = counts[alias]
+        denom = item["expected"] + item["predicted"]
+        breakdown[alias] = {
+            **item,
+            "f1": (2 * item["correct"] / denom) if denom else 0.0,
         }
+    return breakdown
+
+
+def _summarize_backend(values: list[dict]) -> dict:
+    correct = sum(v["correct_fields"] for v in values)
+    expected = sum(v["expected_fields"] for v in values)
+    predicted = sum(v["predicted_fields"] for v in values)
+    return {
+        "json_valid": sum(v["json_valid"] for v in values),
+        "schema_valid": sum(v["schema_valid"] for v in values),
+        "exact_matches": sum(v["exact"] for v in values),
+        "applicant_count_matches": sum(v["applicant_count_match"] for v in values),
+        "correct_fields": correct,
+        "expected_fields": expected,
+        "predicted_fields": predicted,
+        "field_f1": 2 * correct / (expected + predicted) if expected + predicted else 0,
+        "latency": latency([v["elapsed_ms"] for v in values]),
+        "generated_tokens": sum(v["generated_tokens"] for v in values),
+    }
+
+
+def _summarize_diff_group(rows: list[dict], diff_key: str) -> dict:
     regressions = [
-        dict(id=r["id"], **c) for r in rows for c in r["diff"]["changes"] if c["regression"]
+        dict(id=r["id"], **c) for r in rows for c in r[diff_key]["changes"] if c["regression"]
     ]
-    summary.update(
-        identical_json=sum(r["diff"]["semantic_equal"] for r in rows),
-        changed_json=sum(not r["diff"]["semantic_equal"] for r in rows),
-        field_regressions=len(regressions),
-        regressions=regressions,
-        field_improvements=sum(c["improvement"] for r in rows for c in r["diff"]["changes"]),
-    )
+    improvements = [
+        dict(id=r["id"], **c) for r in rows for c in r[diff_key]["changes"] if c["improvement"]
+    ]
+    all_changes = [
+        dict(id=r["id"], **c) for r in rows for c in r[diff_key]["changes"]
+    ]
     passed = not regressions and all(
-        not r["diff"]["new_invalid"] and not r["diff"]["applicant_count_regression"] for r in rows
+        not r[diff_key]["new_invalid"] and not r[diff_key]["applicant_count_regression"]
+        for r in rows
     )
     passed = passed and all(r["cpu"]["schema_valid"] for r in rows)
-    summary["no_regression_gate"] = "PASS_ON_TEST_SET" if passed else "FAIL_DO_NOT_DEPLOY"
+    return {
+        "identical_json": sum(r[diff_key]["semantic_equal"] for r in rows),
+        "changed_json": sum(not r[diff_key]["semantic_equal"] for r in rows),
+        "field_regressions": len(regressions),
+        "regressions": regressions,
+        "regression_fields": sorted({field_alias(c["path"]) for c in regressions}),
+        "field_improvements": len(improvements),
+        "improvements": improvements,
+        "improvement_fields": sorted({field_alias(c["path"]) for c in improvements}),
+        "total_field_changes": len(all_changes),
+        "no_regression_gate": "PASS_ON_TEST_SET" if passed else "FAIL_DO_NOT_DEPLOY",
+    }
+
+
+def summarize(rows):
+    summary = {"total": len(rows), "backends": {}}
+    backends = ["gpu", "cpu"]
+    has_baseline = bool(rows) and all("baseline" in r and "diff_vs_baseline" in r for r in rows)
+    if has_baseline:
+        backends.append("baseline")
+    for backend in backends:
+        summary["backends"][backend] = _summarize_backend([r[backend] for r in rows])
+    gpu_diff = _summarize_diff_group(rows, "diff")
+    summary.update(
+        identical_json=gpu_diff["identical_json"],
+        changed_json=gpu_diff["changed_json"],
+        field_regressions=gpu_diff["field_regressions"],
+        regressions=gpu_diff["regressions"],
+        field_improvements=gpu_diff["field_improvements"],
+        no_regression_gate=gpu_diff["no_regression_gate"],
+    )
+    if rows and all("expected" in r for r in rows):
+        summary["field_breakdown"] = {
+            backend: summarize_field_breakdown(rows, backend) for backend in backends
+        }
+    if has_baseline:
+        summary["vs_baseline"] = _summarize_diff_group(rows, "diff_vs_baseline")
     return summary
+
+
+def validate_gguf_export(
+    export: dict, gguf_dir: Path, *, allow_quantized: bool = False
+) -> tuple[str, Path]:
+    precision = export.get("output_type")
+    types = set(export.get("tensor_types", {}))
+    quantization = export.get("quantization", "none")
+    if precision in {"F32", "F16"}:
+        allowed = {"F32"} if precision == "F32" else {"F16", "F32"}
+        if quantization != "none" or not types <= allowed or precision not in types:
+            raise ValueError("Only unquantized F32/F16 GGUF is allowed")
+    elif allow_quantized and precision in SUPPORTED_QUANT_TYPES:
+        allowed = {precision, "F16", "F32"}
+        if quantization != precision or not types <= allowed or precision not in types:
+            raise ValueError(f"Invalid quantized {precision} GGUF metadata: {types}")
+        if not export.get("source_f16_sha256"):
+            raise ValueError("Quantized GGUF export must record verified source_f16_sha256 provenance")
+    else:
+        raise ValueError(
+            "Only unquantized F32/F16 GGUF is allowed (pass --allow-quantized for Q8_0 trials)"
+        )
+    filename = export.get("gguf_filename", f"student-{precision.lower()}.gguf")
+    gguf = gguf_dir / filename
+    if digest(gguf) != export["gguf_sha256"]:
+        raise ValueError("GGUF checksum mismatch")
+    return precision, gguf
+
+
+def process_memory_snapshot(pid: int) -> dict | None:
+    status_path = Path(f"/proc/{pid}/status")
+    if not status_path.exists():
+        return None
+    try:
+        text = status_path.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    metrics: dict[str, int] = {}
+    for line in text.splitlines():
+        if line.startswith(("VmHWM:", "VmRSS:")):
+            key, _, rest = line.partition(":")
+            parts = rest.strip().split()
+            if parts and parts[0].isdigit():
+                metrics[key] = int(parts[0])
+    if not metrics:
+        return None
+    result: dict[str, int | float] = {"pid": pid}
+    if "VmHWM" in metrics:
+        result["vm_hwm_kb"] = metrics["VmHWM"]
+        result["vm_hwm_mib"] = round(metrics["VmHWM"] / 1024, 2)
+    if "VmRSS" in metrics:
+        result["rss_kb"] = metrics["VmRSS"]
+        result["rss_mib"] = round(metrics["VmRSS"] / 1024, 2)
+    return result
+
+
+def load_baseline_records(path: Path) -> dict[str, dict]:
+    records: dict[str, dict] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        rec_id = row.get("id")
+        if not rec_id or "cpu" not in row:
+            raise ValueError(f"Invalid baseline record in {path}")
+        records[rec_id] = row
+    if not records:
+        raise ValueError(f"Empty baseline records file: {path}")
+    return records
 
 
 def placement_prefix(node, cores):
@@ -315,6 +451,8 @@ def main():
     parser.add_argument("--context", type=int, default=8192)
     parser.add_argument("--max-new-tokens", type=int, default=512)
     parser.add_argument("--limit", type=int)
+    parser.add_argument("--allow-quantized", action="store_true")
+    parser.add_argument("--baseline-records", type=Path)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--execute", action="store_true")
     args = parser.parse_args()
@@ -334,22 +472,34 @@ def main():
     if any(output.is_relative_to(p) or p.is_relative_to(output) for p in [model, gguf_dir]):
         parser.error("Reports must be separate from source model and GGUF artifacts")
     export = json.loads((gguf_dir / "export.json").read_text())
-    precision = export.get("output_type")
-    types = set(export.get("tensor_types", {}))
-    allowed = {"F32"} if precision == "F32" else {"F16", "F32"}
-    if precision not in {"F32", "F16"} or not types <= allowed or precision not in types:
-        parser.error("Only unquantized F32/F16 GGUF is allowed")
+    try:
+        precision, gguf = validate_gguf_export(
+            export, gguf_dir, allow_quantized=args.allow_quantized
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
     if export["source_files"] != model_inventory(model):
         parser.error("Source model differs from GGUF export provenance")
-    gguf = gguf_dir / f"student-{precision.lower()}.gguf"
-    if digest(gguf) != export["gguf_sha256"]:
-        parser.error("GGUF checksum mismatch")
+    baseline_map = None
+    if args.baseline_records is not None:
+        if not args.baseline_records.is_file():
+            parser.error(f"Baseline records file not found: {args.baseline_records}")
+        baseline_map = load_baseline_records(args.baseline_records.resolve())
     from transformers import AutoTokenizer
 
     tokenizer = AutoTokenizer.from_pretrained(model, local_files_only=True, trust_remote_code=False)
     rows = freeze_records(args.dataset_file, tokenizer, args.context, args.max_new_tokens)
     if args.limit:
         rows = rows[: args.limit]
+    if baseline_map is not None:
+        for row in rows:
+            if row["id"] not in baseline_map:
+                parser.error(f"Baseline records missing dataset id {row['id']}")
+            if (
+                "expected" in baseline_map[row["id"]]
+                and baseline_map[row["id"]]["expected"] != row["expected"]
+            ):
+                parser.error(f"Baseline expected target mismatch for id {row['id']}")
     try:
         command = server_command(args, gguf)
     except ValueError as exc:
@@ -392,6 +542,11 @@ def main():
         "gguf_sha256": export["gguf_sha256"],
         "llama_commit": export["llama_commit"],
         "output_type": precision,
+        "quantization": export.get("quantization", "none"),
+        "source_f16_sha256": export.get("source_f16_sha256"),
+        "baseline_records": str(args.baseline_records.resolve())
+        if args.baseline_records is not None
+        else None,
         "threads": args.threads,
         "batch_threads": args.batch_threads,
         "numa_node": args.numa_node,
@@ -417,6 +572,7 @@ def main():
     process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=env)
     cpu_url = f"http://127.0.0.1:{args.cpu_port}"
     results = []
+    cpu_memory = None
     try:
         deadline = time.monotonic() + 240
         while True:
@@ -530,6 +686,10 @@ def main():
                     "expected": row["expected"],
                     "diff": paired_diff(gpu, cpu, row["expected"]),
                 }
+                if baseline_map is not None:
+                    base_cpu = baseline_map[row["id"]]["cpu"]
+                    item["baseline"] = base_cpu
+                    item["diff_vs_baseline"] = paired_diff(base_cpu, cpu, row["expected"])
                 results.append(item)
                 output.write(json.dumps(item, ensure_ascii=False) + "\n")
                 output.flush()
@@ -541,21 +701,25 @@ def main():
                     (args.output_dir / "first_5_summary.json").write_text(
                         json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
                     )
-                print(
-                    json.dumps(
-                        {
-                            "completed": index + 1,
-                            "total": len(rows),
-                            "id": row["id"],
-                            "gpu_ms": gpu["elapsed_ms"],
-                            "cpu_ms": cpu["elapsed_ms"],
-                            "same_json": item["diff"]["semantic_equal"],
-                            "regressions": sum(x["regression"] for x in item["diff"]["changes"]),
-                        }
-                    ),
-                    flush=True,
-                )
+                progress = {
+                    "completed": index + 1,
+                    "total": len(rows),
+                    "id": row["id"],
+                    "gpu_ms": gpu["elapsed_ms"],
+                    "cpu_ms": cpu["elapsed_ms"],
+                    "same_json": item["diff"]["semantic_equal"],
+                    "regressions": sum(x["regression"] for x in item["diff"]["changes"]),
+                }
+                if baseline_map is not None:
+                    progress["same_as_baseline"] = item["diff_vs_baseline"]["semantic_equal"]
+                    progress["regressions_vs_baseline"] = sum(
+                        x["regression"] for x in item["diff_vs_baseline"]["changes"]
+                    )
+                print(json.dumps(progress), flush=True)
+        cpu_memory = process_memory_snapshot(process.pid)
     finally:
+        if cpu_memory is None and process.poll() is None:
+            cpu_memory = process_memory_snapshot(process.pid)
         if process.poll() is None:
             process.terminate()
             try:
@@ -568,16 +732,26 @@ def main():
         raise RuntimeError("Benchmark incomplete")
     summary = summarize(results)
     summary["complete"] = True
+    summary["output_type"] = precision
+    summary["quantization"] = export.get("quantization", "none")
     summary["source_files_unchanged"] = export["source_files"] == model_inventory(model)
     summary["gpu_processes_unchanged"] = (
         (gpu_before == gpu_process_snapshot(args.gpu_url)) if gpu_before else None
     )
+    if cpu_memory is not None:
+        summary["cpu_memory"] = cpu_memory
     timings = [r["cpu"]["timings"] for r in results]
+    prompt_ms_values = [t["prompt_ms"] for t in timings]
+    gen_ms_values = [t["predicted_ms"] for t in timings]
     summary["cpu_native_timings"] = {
-        "mean_prompt_ms": sum(t["prompt_ms"] for t in timings) / len(timings),
-        "mean_generation_ms": sum(t["predicted_ms"] for t in timings) / len(timings),
+        "mean_prompt_ms": sum(prompt_ms_values) / len(prompt_ms_values),
+        "mean_generation_ms": sum(gen_ms_values) / len(gen_ms_values),
+        "mean_prompt_tokens_per_second": sum(t.get("prompt_per_second", 0.0) for t in timings)
+        / len(timings),
         "mean_generation_tokens_per_second": sum(t["predicted_per_second"] for t in timings)
         / len(timings),
+        "prompt_latency": latency(prompt_ms_values),
+        "generation_latency": latency(gen_ms_values),
     }
     (args.output_dir / "summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
