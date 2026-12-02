@@ -167,6 +167,7 @@ class OpenVinoSplitOcrEngine:
             from paddlex.inference.models.text_recognition.processors import (
                 CTCLabelDecode,
                 OCRReisizeNormImg,
+                ToBatch as RecToBatch,
             )
         except ImportError as exc:
             raise OcrModelUnavailableError(
@@ -180,6 +181,7 @@ class OpenVinoSplitOcrEngine:
             ToBatch,
             DBPostProcess,
             OCRReisizeNormImg,
+            RecToBatch,
             CTCLabelDecode,
         )
 
@@ -237,6 +239,7 @@ class OpenVinoSplitOcrEngine:
             ToBatch,
             DBPostProcess,
             OCRReisizeNormImg,
+            RecToBatch,
             CTCLabelDecode,
         ) = self._processor_classes
 
@@ -271,6 +274,7 @@ class OpenVinoSplitOcrEngine:
                 box_type=str(post_cfg.get("box_type", "quad")),
             ),
             "rec_resize": OCRReisizeNormImg(rec_image_shape=self._rec_image_shape),
+            "rec_to_batch": RecToBatch(),
             "rec_post": CTCLabelDecode(character_list=self._rec_char_dict),
         }
         setattr(self._tls, key, state)
@@ -356,7 +360,7 @@ class OpenVinoSplitOcrEngine:
             indices = order[offset : offset + self._batch_size]
             batch_crops = [crops[i] for i in indices]
             rec_imgs = state["rec_resize"](imgs=batch_crops)
-            rec_input = np.ascontiguousarray(state["to_batch"](imgs=rec_imgs)[0], dtype=np.float32)
+            rec_input = np.ascontiguousarray(state["rec_to_batch"](imgs=rec_imgs)[0], dtype=np.float32)
             rec_req.infer({0: rec_input})
             rec_out = rec_req.get_output_tensor(0).data
             texts, scores = state["rec_post"]([rec_out])
