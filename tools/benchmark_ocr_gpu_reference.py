@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import time
 from pathlib import Path
-from types import SimpleNamespace
 
 from tools.benchmark_ocr_cpu import summarize_rows
 from tools.ocr_benchmark_bundle import digest, resolve, verify
@@ -162,17 +162,17 @@ class SplitGpuOcr:
         limit_side_len: int,
         batch_size: int,
     ) -> None:
-        from app.models.paddle_ocr_engine import prepare_paddlex_runtime
+        os.environ["PADDLE_PDX_MODEL_SOURCE"] = "BOS"
+        os.environ["PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK"] = "True"
+        os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu_id)
+        import paddle
 
-        prepare_paddlex_runtime(
-            SimpleNamespace(
-                paddle_pdx_model_source="BOS", paddle_pdx_disable_model_source_check=True
-            )
-        )
+        if not paddle.device.is_compiled_with_cuda() or paddle.device.cuda.device_count() < 1:
+            raise RuntimeError(f"CUDA GPU {gpu_id} is unavailable in this Python environment")
         from paddleocr import TextDetection, TextRecognition
 
         self.batch_size = batch_size
-        device = f"gpu:{gpu_id}"
+        device = "gpu:0"
         self.detector = TextDetection(
             model_name=det_name,
             model_dir=str(det_dir),
