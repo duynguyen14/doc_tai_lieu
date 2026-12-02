@@ -539,3 +539,40 @@ def test_db_check_does_not_read_source_files_or_export(tmp_path, monkeypatch, ca
     monkeypatch.setattr(sys, "argv", ["export", "--source-env", str(env), "--check-db"])
     exporter.main()
     assert '"db_queries_ok": true' in capsys.readouterr().out
+
+
+def test_gpu_vs_cpu_ocr_comparison_tracks_token_parity_and_cer_delta():
+    from tools.benchmark_ocr_gpu_reference import compare_page_predictions
+
+    page = {
+        "id": "p1",
+        "document_id": "d1",
+        "tokens": [
+            {"bbox": [0, 0, 100, 20], "text": "HANOI 2026"},
+            {"bbox": [0, 30, 100, 50], "text": "PASSPORT"},
+        ],
+    }
+    gpu_preds = [
+        {"bbox": [0, 0, 100, 20], "text": "HANOI 2026", "confidence": 0.99},
+        {"bbox": [0, 30, 100, 50], "text": "PASSPORT", "confidence": 0.98},
+    ]
+    cpu_preds = [
+        {"bbox": [1, 0, 100, 20], "text": "HANOI 2026", "confidence": 0.99},
+        {"bbox": [0, 30, 100, 50], "text": "PASSP0RT", "confidence": 0.95},
+    ]
+    result = compare_page_predictions(page, gpu_preds, cpu_preds)
+    assert result["matched_tokens_iou50"] == 2
+    assert result["exact_text_matches"] == 1
+    assert result["gpu_cer"] == 0.0
+    assert result["cer_delta_cpu_minus_gpu"] > 0.0
+    assert len(result["text_diffs"]) == 1
+    assert result["text_diffs"][0]["cpu_text"] == "PASSP0RT"
+
+
+def test_preprocess_orientation_bgr_returns_expected_chw_shape():
+    from tools.benchmark_vision_twopass import preprocess_orientation_bgr
+
+    img = Image.new("RGB", (400, 600), color=(128, 64, 32))
+    tensor = preprocess_orientation_bgr(img)
+    assert tensor.shape == (3, 224, 224)
+    assert tensor.dtype.name == "float32"

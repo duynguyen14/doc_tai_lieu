@@ -17,6 +17,7 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
+from tools.benchmark_student_llama import placement_prefix
 from tools.ocr_benchmark_bundle import digest, resolve, verify
 from tools.ocr_benchmark_metrics import aggregate, evaluate, latency
 from tools.ocr_benchmark_runtime import prepare_cases
@@ -268,6 +269,8 @@ def main() -> None:
     parser.add_argument("--cases", nargs="*", default=[])
     parser.add_argument("--warmup", type=int, default=2)
     parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--numa-node", type=int)
+    parser.add_argument("--cpu-cores")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--worker", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -275,6 +278,10 @@ def main() -> None:
         parser.error("Invalid warmup/repeats")
     if args.worker:
         raise SystemExit(worker(args))
+    try:
+        numa_prefix = placement_prefix(args.numa_node, args.cpu_cores)
+    except ValueError as exc:
+        parser.error(str(exc))
     data = verify(args.dataset_dir)
     profile = json.loads(args.profile.read_text(encoding="utf-8"))
     env = dict(dotenv_values(args.env_file)) if args.env_file.is_file() else {}
@@ -308,6 +315,8 @@ def main() -> None:
         "reviewed_pages": len(data["pages"]),
         "warmup_excluded": args.warmup,
         "repeats": args.repeats,
+        "numa_node": args.numa_node,
+        "cpu_cores": args.cpu_cores,
         "models_downloaded": False,
         "api_started": False,
         "notes": [
@@ -331,15 +340,20 @@ def main() -> None:
         spec = args.output_dir / f"{case['id']}.config.json"
         spec.write_text(json.dumps(case, indent=2), encoding="utf-8")
         process_env = os.environ.copy()
+        worker_threads = max(
+            case["threads"],
+            case.get("detector_threads", case["threads"]),
+            case.get("recognizer_threads", case["threads"]),
+        )
         process_env.update(
             CUDA_VISIBLE_DEVICES="",
             HF_HUB_OFFLINE="1",
             TRANSFORMERS_OFFLINE="1",
-            OMP_NUM_THREADS=str(case["threads"]),
-            MKL_NUM_THREADS=str(case["threads"]),
-            OPENBLAS_NUM_THREADS=str(case["threads"]),
+            OMP_NUM_THREADS=str(worker_threads),
+            MKL_NUM_THREADS=str(worker_threads),
+            OPENBLAS_NUM_THREADS=str(worker_threads),
         )
-        command = [
+        command = numa_prefix + [
             sys.executable,
             "-m",
             "tools.benchmark_ocr_cpu",
