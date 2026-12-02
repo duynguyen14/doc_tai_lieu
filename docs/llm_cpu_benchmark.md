@@ -1,4 +1,4 @@
-# Student GGUF F32 versus production GPU
+# Student GGUF F32/F16 versus production GPU
 
 This experiment changes neither production backend nor OCR. It uses the existing
 merged Qwen3-1.7B weights and the existing 41-record test split. No model download,
@@ -61,3 +61,40 @@ returns exit code 2 after completing the comparison. Aggregate F1 improvement ca
 hide a per-field regression. Identical GPU output can still be wrong against labels.
 No test can guarantee all future documents; all changed fields require inspection,
 and production backend remains unchanged regardless of the benchmark result.
+
+## F16 and NUMA experiment on the dual Xeon Gold 6138 host
+
+The source safetensors must all be F16 for this experiment. The exporter checks
+headers and rejects F32/BF16 source tensors rather than silently rounding them.
+GGUF F16 permits F32 normalization vectors, but no quantized tensors. Preserving
+weight values does not guarantee identical inference across runtimes.
+
+```bash
+.venv-cpu/bin/python -m tools.export_student_gguf \
+  --model-dir /home/nab/tailieu/output/student_extractor_qwen3_1_7b_augmented_v9/merged_model \
+  --llama-dir third_party/llama.cpp --outtype f16 \
+  --output-dir models/benchmark/student_gguf_f16_v1 --execute
+
+.venv-cpu/bin/python -m tools.benchmark_student_f16_sweep \
+  --dataset-file /home/nab/tailieu/data/training/gemma3_270m_augmented_v9/test.jsonl \
+  --model-dir /home/nab/tailieu/output/student_extractor_qwen3_1_7b_augmented_v9/merged_model \
+  --gguf-dir models/benchmark/student_gguf_f16_v1 \
+  --llama-server third_party/llama.cpp/build-cpu-f32/bin/llama-server \
+  --gpu-project-root /home/nab/tailieu \
+  --output-dir output/student_llama_f16_v1 --execute
+```
+
+The sweep runs three five-record pilots serially: 16/16 threads unbound with
+automatic loading; then 8/16 and 16/16 threads pinned to physical cores 0-15 and
+memory node 0. Confirm the host topology first; these presets target this server,
+not the 8-vCPU Windows VM. `numactl` is required for both CPU and memory placement.
+The pinned trials use `--load-mode none` to allocate private local weights rather
+than reuse mmap pages already cached on another NUMA node. No global cache drop.
+All trials keep F32 KV caches, Flash Attention off, greedy generation, identical
+token IDs, 8192 context, 512 maximum output tokens and the same quality gate.
+
+The fastest quality-passing pilot gets a full test run. If none passes, the fastest
+is still measured on all 41 records for diagnosis and is explicitly not eligible
+for deployment. A five-record pilot cannot establish production quality. Reports
+include the exact command, precision, thread counts, placement, source hashes,
+prompt/generation timings and field-by-field regressions. No API is replaced.

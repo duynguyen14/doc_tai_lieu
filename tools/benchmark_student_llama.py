@@ -1,4 +1,4 @@
-"""Compare CPU GGUF F32 with existing GPU API on the same frozen real test set.
+"""Compare unquantized CPU GGUF with GPU on the same frozen real test set.
 
 Starts only a private disposable CPU llama-server. Does not change production APIs.
 Reports contain private real inputs/outputs and stay in ignored output directories.
@@ -10,6 +10,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import time
@@ -235,56 +236,28 @@ def summarize(rows):
     return summary
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dataset-file", type=Path, required=True)
-    parser.add_argument("--model-dir", type=Path, required=True)
-    parser.add_argument("--gguf-dir", type=Path, required=True)
-    parser.add_argument("--llama-server", type=Path, required=True)
-    parser.add_argument("--gpu-project-root", type=Path, required=True)
-    parser.add_argument("--gpu-url", default="http://127.0.0.1:8005")
-    parser.add_argument("--gpu-model", default="student-extractor")
-    parser.add_argument("--cpu-port", type=int, default=18005)
-    parser.add_argument("--threads", type=int, default=16)
-    parser.add_argument("--batch-threads", type=int, default=16)
-    parser.add_argument("--context", type=int, default=8192)
-    parser.add_argument("--max-new-tokens", type=int, default=512)
-    parser.add_argument("--limit", type=int)
-    parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--execute", action="store_true")
-    args = parser.parse_args()
-    if not (
-        1 <= args.threads <= 128 and 1 <= args.batch_threads <= 128 and 1 <= args.cpu_port <= 65535
+def placement_prefix(node, cores):
+    if node is None and cores is None:
+        return []
+    if (
+        node is None
+        or node < 0
+        or not cores
+        or not re.fullmatch(r"\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*", cores)
     ):
-        parser.error("Invalid thread budget/port")
-    if not args.llama_server.is_file():
-        parser.error("Local CPU llama-server binary is required")
-    if args.output_dir.exists():
-        parser.error("Choose a new output directory")
-    if args.limit is not None and args.limit < 1:
-        parser.error("limit must be positive")
-    model = args.model_dir.resolve()
-    gguf_dir = args.gguf_dir.resolve()
-    output = args.output_dir.resolve()
-    if any(output.is_relative_to(p) or p.is_relative_to(output) for p in [model, gguf_dir]):
-        parser.error("Reports must be separate from source model and GGUF artifacts")
-    export = json.loads((gguf_dir / "export.json").read_text())
-    if export.get("output_type") != "F32" or set(export.get("tensor_types", {})) != {"F32"}:
-        parser.error("Only unquantized F32 GGUF is allowed")
-    if export["source_files"] != model_inventory(model):
-        parser.error("Source model differs from GGUF export provenance")
-    gguf = gguf_dir / "student-f32.gguf"
-    if digest(gguf) != export["gguf_sha256"]:
-        parser.error("GGUF checksum mismatch")
-    from transformers import AutoTokenizer
+        raise ValueError("NUMA placement requires nonnegative --numa-node and numeric --cpu-cores")
+    executable = shutil.which("numactl")
+    if not executable:
+        raise ValueError("Install numactl for explicit CPU and memory placement")
+    return [executable, f"--physcpubind={cores}", f"--membind={node}"]
 
-    tokenizer = AutoTokenizer.from_pretrained(model, local_files_only=True, trust_remote_code=False)
-    rows = freeze_records(args.dataset_file, tokenizer, args.context, args.max_new_tokens)
-    if args.limit:
-        rows = rows[: args.limit]
-    binary = args.llama_server.resolve()
-    command = [
-        str(binary),
+
+def server_command(args, gguf):
+    prefix = placement_prefix(args.numa_node, args.cpu_cores)
+    if prefix and args.load_mode != "none":
+        raise ValueError("NUMA trials require --load-mode none for private local weight allocation")
+    return prefix + [
+        str(args.llama_server.resolve()),
         "-m",
         str(gguf),
         "--host",
@@ -310,12 +283,76 @@ def main():
         "--no-context-shift",
         "--offline",
         "--no-webui",
+        "--load-mode",
+        args.load_mode,
     ]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dataset-file", type=Path, required=True)
+    parser.add_argument("--model-dir", type=Path, required=True)
+    parser.add_argument("--gguf-dir", type=Path, required=True)
+    parser.add_argument("--llama-server", type=Path, required=True)
+    parser.add_argument("--gpu-project-root", type=Path, required=True)
+    parser.add_argument("--gpu-url", default="http://127.0.0.1:8005")
+    parser.add_argument("--gpu-model", default="student-extractor")
+    parser.add_argument("--cpu-port", type=int, default=18005)
+    parser.add_argument("--threads", type=int, default=16)
+    parser.add_argument("--batch-threads", type=int, default=16)
+    parser.add_argument("--numa-node", type=int)
+    parser.add_argument("--cpu-cores")
+    parser.add_argument("--load-mode", choices=["auto", "none"], default="auto")
+    parser.add_argument("--context", type=int, default=8192)
+    parser.add_argument("--max-new-tokens", type=int, default=512)
+    parser.add_argument("--limit", type=int)
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--execute", action="store_true")
+    args = parser.parse_args()
+    if not (
+        1 <= args.threads <= 128 and 1 <= args.batch_threads <= 128 and 1 <= args.cpu_port <= 65535
+    ):
+        parser.error("Invalid thread budget/port")
+    if not args.llama_server.is_file():
+        parser.error("Local CPU llama-server binary is required")
+    if args.output_dir.exists():
+        parser.error("Choose a new output directory")
+    if args.limit is not None and args.limit < 1:
+        parser.error("limit must be positive")
+    model = args.model_dir.resolve()
+    gguf_dir = args.gguf_dir.resolve()
+    output = args.output_dir.resolve()
+    if any(output.is_relative_to(p) or p.is_relative_to(output) for p in [model, gguf_dir]):
+        parser.error("Reports must be separate from source model and GGUF artifacts")
+    export = json.loads((gguf_dir / "export.json").read_text())
+    precision = export.get("output_type")
+    types = set(export.get("tensor_types", {}))
+    allowed = {"F32"} if precision == "F32" else {"F16", "F32"}
+    if precision not in {"F32", "F16"} or not types <= allowed or precision not in types:
+        parser.error("Only unquantized F32/F16 GGUF is allowed")
+    if export["source_files"] != model_inventory(model):
+        parser.error("Source model differs from GGUF export provenance")
+    gguf = gguf_dir / f"student-{precision.lower()}.gguf"
+    if digest(gguf) != export["gguf_sha256"]:
+        parser.error("GGUF checksum mismatch")
+    from transformers import AutoTokenizer
+
+    tokenizer = AutoTokenizer.from_pretrained(model, local_files_only=True, trust_remote_code=False)
+    rows = freeze_records(args.dataset_file, tokenizer, args.context, args.max_new_tokens)
+    if args.limit:
+        rows = rows[: args.limit]
+    try:
+        command = server_command(args, gguf)
+    except ValueError as exc:
+        parser.error(str(exc))
     print(
         json.dumps({"execute": args.execute, "records": len(rows), "command": command}), flush=True
     )
     if not args.execute:
         return
+    prefix = placement_prefix(args.numa_node, args.cpu_cores)
+    if prefix:
+        subprocess.run(prefix + ["/usr/bin/true"], check=True)
     with socket.socket() as s:
         s.bind(("127.0.0.1", args.cpu_port))
     with urllib.request.urlopen(args.gpu_url + "/v1/models", timeout=10) as f:
@@ -343,6 +380,12 @@ def main():
         "dataset_sha256": digest(args.dataset_file),
         "gguf_sha256": export["gguf_sha256"],
         "llama_commit": export["llama_commit"],
+        "output_type": precision,
+        "threads": args.threads,
+        "batch_threads": args.batch_threads,
+        "numa_node": args.numa_node,
+        "cpu_cores": args.cpu_cores,
+        "load_mode": args.load_mode,
         "command": command,
         "gpu_model": served,
         "source_files": export["source_files"],
@@ -518,14 +561,21 @@ def main():
     summary["gpu_processes_unchanged"] = (
         (gpu_before == gpu_process_snapshot(args.gpu_url)) if gpu_before else None
     )
+    timings = [r["cpu"]["timings"] for r in results]
+    summary["cpu_native_timings"] = {
+        "mean_prompt_ms": sum(t["prompt_ms"] for t in timings) / len(timings),
+        "mean_generation_ms": sum(t["predicted_ms"] for t in timings) / len(timings),
+        "mean_generation_tokens_per_second": sum(t["predicted_per_second"] for t in timings)
+        / len(timings),
+    }
     (args.output_dir / "summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     print(json.dumps(summary, ensure_ascii=False, indent=2), flush=True)
-    if summary["no_regression_gate"] != "PASS_ON_TEST_SET":
-        raise SystemExit(2)
     if not summary["source_files_unchanged"] or summary["gpu_processes_unchanged"] is False:
         raise RuntimeError("Reference/source changed during benchmark; do not use the comparison")
+    if summary["no_regression_gate"] != "PASS_ON_TEST_SET":
+        raise SystemExit(2)
 
 
 if __name__ == "__main__":

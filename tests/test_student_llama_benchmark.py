@@ -7,7 +7,12 @@ from types import SimpleNamespace
 
 import pytest
 from tools.benchmark_student_llama import freeze_records, paired_diff, score, summarize
-from tools.export_student_gguf import inspect_f32, model_inventory
+from tools.export_student_gguf import (
+    inspect_f32,
+    inspect_float,
+    model_inventory,
+    source_tensor_types,
+)
 
 from tools import benchmark_student_llama as benchmark
 
@@ -63,6 +68,63 @@ def test_gguf_inspection_rejects_quantized_tensor(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "gguf", SimpleNamespace(GGUFReader=lambda _: fake))
     with pytest.raises(ValueError, match="F32"):
         inspect_f32(tmp_path / "model.gguf", tmp_path)
+
+
+def test_f16_allows_f32_norms_but_rejects_quantized_weights(tmp_path, monkeypatch):
+    fake = SimpleNamespace(
+        tensors=[
+            SimpleNamespace(tensor_type=SimpleNamespace(name=name), n_elements=4)
+            for name in ["F16", "F32"]
+        ]
+    )
+    monkeypatch.setitem(sys.modules, "gguf", SimpleNamespace(GGUFReader=lambda _: fake))
+    assert inspect_float(tmp_path / "unit.gguf", tmp_path, "f16")["parameters"] == 8
+    fake.tensors[0].tensor_type.name = "Q8_0"
+    with pytest.raises(ValueError, match="F16"):
+        inspect_float(tmp_path / "unit.gguf", tmp_path, "f16")
+
+
+def test_source_dtype_check_reads_headers_not_model_weights(tmp_path):
+    import struct
+
+    header = json.dumps(
+        {"norm": {"dtype": "F32"}, "matrix": {"dtype": "F16"}, "__metadata__": {}}
+    ).encode()
+    (tmp_path / "unit.safetensors").write_bytes(struct.pack("<Q", len(header)) + header)
+    assert source_tensor_types(tmp_path) == {"F32": 1, "F16": 1}
+
+
+def test_numa_placement_requires_local_allocation_and_keeps_f32_kv(monkeypatch, tmp_path):
+    monkeypatch.setattr(benchmark.shutil, "which", lambda _: "/usr/bin/numactl")
+    args = SimpleNamespace(
+        numa_node=0,
+        cpu_cores="0-15",
+        load_mode="auto",
+        llama_server=tmp_path / "llama-server",
+        cpu_port=18005,
+        threads=8,
+        batch_threads=16,
+        context=8192,
+    )
+    with pytest.raises(ValueError, match="load-mode none"):
+        benchmark.server_command(args, tmp_path / "unit.gguf")
+    args.load_mode = "none"
+    command = benchmark.server_command(args, tmp_path / "unit.gguf")
+    assert command[:3] == ["/usr/bin/numactl", "--physcpubind=0-15", "--membind=0"]
+    assert command[command.index("-ctk") + 1] == command[command.index("-ctv") + 1] == "f32"
+    assert command[command.index("-ngl") + 1] == "0"
+    args.cpu_cores = "0; echo unsafe"
+    with pytest.raises(ValueError, match="numeric"):
+        benchmark.server_command(args, tmp_path / "unit.gguf")
+
+
+def test_pilot_selection_prioritizes_quality_and_marks_diagnostic_fallback():
+    from tools.benchmark_student_f16_sweep import choose_profile
+
+    failed = {"name": "fast", "mean_ms": 1, "no_regression_gate": "FAIL_DO_NOT_DEPLOY"}
+    passed = {"name": "slower", "mean_ms": 2, "no_regression_gate": "PASS_ON_TEST_SET"}
+    assert choose_profile([failed, passed]) == (passed, True)
+    assert choose_profile([failed]) == (failed, False)
 
 
 def test_source_inventory_covers_separate_hf_chat_template(tmp_path):
