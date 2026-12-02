@@ -42,14 +42,21 @@ def main() -> None:
     command = [
         sys.executable,
         "-m",
-        "paddlex",
-        "--paddle2onnx",
-        "--paddle_model_dir",
+        "paddle2onnx.command",
+        "--model_dir",
         str(source),
-        "--onnx_model_dir",
-        str(target),
+        "--model_filename",
+        graph.name,
+        "--params_filename",
+        "inference.pdiparams",
+        "--save_file",
+        str(target / "inference.onnx"),
         "--opset_version",
         str(args.opset),
+        "--optimize_tool",
+        "None",
+        "--enable_verbose",
+        "True",
     ]
     print(json.dumps({"command": command, "execute": args.execute}, indent=2))
     if not args.execute:
@@ -58,7 +65,10 @@ def main() -> None:
     env = os.environ.copy()
     env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
     env.update(
-        CUDA_VISIBLE_DEVICES="", HF_HUB_OFFLINE="1", PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK="True"
+        CUDA_VISIBLE_DEVICES="",
+        HF_HUB_OFFLINE="1",
+        PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK="True",
+        POLYGRAPHY_AUTOINSTALL_DEPS="0",
     )
     if importlib.util.find_spec("paddlex") is None or not shutil.which(
         "paddle2onnx", path=env["PATH"]
@@ -68,7 +78,14 @@ def main() -> None:
             "No automatic installation is performed."
         )
     target.mkdir(parents=True, exist_ok=False)
-    subprocess.run(command, env=env, check=True)
+    with (target / "export.log").open("w", encoding="utf-8") as log:
+        result = subprocess.run(command, env=env, stdout=log, stderr=subprocess.STDOUT)
+    if result.returncode:
+        raise RuntimeError(
+            f"ONNX conversion failed ({result.returncode}); see {target / 'export.log'}. "
+            "For an incompatible recognizer graph, use export_ocr_checkpoint_onnx."
+        )
+    shutil.copy2(source / "inference.yml", target / "inference.yml")
     if not (target / "inference.onnx").is_file() or not (target / "inference.yml").is_file():
         raise RuntimeError("Conversion did not produce inference.onnx and inference.yml")
     for item in files:

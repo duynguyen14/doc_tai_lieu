@@ -179,6 +179,36 @@ installed and an explicit conversion is wanted. It refuses an existing output,
 leaves source weights unchanged and records their hashes in `conversion.json`.
 Conversion is not proof of accuracy or speed and does not quantize to INT8.
 
+Conversion now invokes Paddle2ONNX directly with constant-folding plugin disabled;
+it saves `export.log` and never invokes Polygraphy's automatic dependency installer.
+
+If the trained recognizer's PIR graph contains unsupported `linear_v2`, re-export
+the **best checkpoint from the same training run** with existing local PaddleOCR
+source. Do not substitute `latest` or a different training phase to improve speed.
+The compatibility export uses CPU FP32 MatMul/Add and primitive LayerNorm with its
+trained scale/bias, and refuses partial/mismatched checkpoint parameter loads.
+
+```bash
+.venv-cpu/bin/python -m tools.export_ocr_checkpoint_onnx \
+  --training-dir /home/nab/tailieu/output/ocr_recognition_latin_ppocrv5_mobile_phase3_v3 \
+  --paddleocr-dir /home/nab/tailieu/third_party/PaddleOCR \
+  --reference-model-dir /home/nab/tailieu/output/ocr_recognition_latin_ppocrv5_mobile_phase3_v3/inference \
+  --dataset-dir data/benchmark_ocr_real_v1 \
+  --output-dir models/benchmark/recognition_checkpoint_v1 \
+  --execute
+```
+
+Omit `--execute` for a read-only plan. `best_accuracy.states` must identify the saved
+best epoch. Checkpoint, configuration, dictionary, and original inference hashes
+are recorded. Each stage has its own log; sources are never overwritten.
+The tool compares original Paddle, CPU re-export, and ONNX probabilities and CTC
+text on 24 real reviewed crops distributed across pages (no generated images).
+Only after numerical and text parity passes does the ONNX provenance identify
+the original inference model for cross-run comparison. This is sampled parity,
+not proof of complete equivalence: the full reviewed OCR benchmark is still needed.
+Set the benchmark profile's recognizer directory to the new output's `onnx/`
+subdirectory. No production `.env` or models are replaced.
+
 Export each chosen detector the same way to the directories in
 `config/ocr_cpu_benchmark_onnx.example.json`. The exported directory must contain
 `inference.onnx` and its PaddleX `inference.yml`/character metadata. The ONNX adapter
