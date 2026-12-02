@@ -55,7 +55,13 @@ exporter copies the specific storage keys/IDs and checksums referenced by the DB
 This avoids accidentally selecting a different PDF with the same filename.
 
 Dry-run reads the DB and validates the real PDF/image/text/bbox assets but creates
-no output. By default the tool also operates in dry-run mode. To actually export:
+no output. By default the tool also operates in dry-run mode. To check the DB
+queries without accessing source files, replace `--dry-run` with `--check-db`.
+SQL errors include their stage and SQLSTATE, with credentials redacted. SQL Server
+`reviewed_at` DATETIMEOFFSET is selected as an ISO string to support pyodbc
+drivers without a native `-155` output converter; this does not modify DB values.
+
+To actually export:
 
 ```bat
 "..\tailieu\.venv313\Scripts\python.exe" -m tools.export_real_ocr_benchmark ^

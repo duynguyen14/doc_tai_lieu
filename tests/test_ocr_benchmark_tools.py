@@ -493,3 +493,36 @@ def test_incomplete_quality_cannot_pass_relative_gate(dataset):
     assert (
         bench.comparison([result], "test", 7000, 0.005)[0]["quality_vs_baseline"] == "NOT_EVALUATED"
     )
+
+
+def test_sql_error_preserves_sqlstate_and_redacts_both_password_encodings():
+    env = {"DB_PASSWORD": "a};secret", "DB_USER": "tester"}
+    error = Exception("42000", "Login failed for user 'tester'; a};secret {a}};secret}")
+    message = exporter.sql_error(error, env, "connect")
+    assert "SQLSTATE=42000" in message
+    assert "connect" in message
+    assert "tester" not in message
+    assert "a};secret" not in message and "a}};secret" not in message
+    date_error = Exception("ODBC SQL type -155 is not yet supported", "HY106")
+    assert "SQLSTATE=HY106" in exporter.sql_error(date_error, {}, "read reviewed pages")
+
+
+def test_sql_query_casts_datetimeoffset_without_changing_review_sort():
+    assert "CONVERT(varchar(40), v.reviewed_at, 127) AS reviewed_at" in exporter.PAGES_SQL
+    assert "ORDER BY v.reviewed_at DESC, v.id DESC" in exporter.PAGES_SQL
+
+
+def test_db_check_does_not_read_source_files_or_export(tmp_path, monkeypatch, capsys):
+    env = tmp_path / ".env"
+    env.write_text("DB_NAME=test\n")
+    pages = [{"document_id": "d1", "source_tokens": [1, 2]}]
+    monkeypatch.setattr(exporter, "read_source", lambda *_: pages)
+
+    def forbidden(*args):
+        raise AssertionError("DB check must not read/export documents")
+
+    monkeypatch.setattr(exporter, "build_export", forbidden)
+    monkeypatch.setattr(exporter, "write_export", forbidden)
+    monkeypatch.setattr(sys, "argv", ["export", "--source-env", str(env), "--check-db"])
+    exporter.main()
+    assert '"db_queries_ok": true' in capsys.readouterr().out

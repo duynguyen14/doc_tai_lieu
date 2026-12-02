@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -19,7 +20,8 @@ SELECT d.id AS document_id, d.original_filename, d.pdf_relative_path, d.sha256,
        d.page_count, p.id AS page_id, p.page_number, p.label AS page_type,
        p.image_relative_path, p.width, p.height, r.id AS run_id, r.model_name,
        r.model_version, r.processed_image_relative_path, r.processed_width,
-       r.processed_height, r.orientation_angle, v.id AS review_id, v.reviewed_at
+       r.processed_height, r.orientation_angle, v.id AS review_id,
+       CONVERT(varchar(40), v.reviewed_at, 127) AS reviewed_at
 FROM annotation_documents d
 JOIN annotation_pages p ON p.document_id = d.id
 JOIN ocr_runs r ON r.page_id = p.id
@@ -76,6 +78,29 @@ def rows(cursor, sql: str, *parameters) -> list[dict]:
     return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
 
 
+def sql_error(exc: Exception, env: dict, stage: str) -> str:
+    """Keep useful SQLSTATE/schema errors, never print connection credentials."""
+    arguments = [str(value) for value in exc.args]
+    state = next((value for value in arguments if re.fullmatch(r"[A-Z0-9]{5}", value)), "unknown")
+    detail = " | ".join(arguments)
+    values = {
+        value
+        for key, value in env.items()
+        if value and re.search(r"PASSWORD|SECRET|API_KEY|ACCESS_TOKEN|AUTH_TOKEN", key)
+    }
+    for value in sorted(values, key=len, reverse=True):
+        for form in [odbc_value(value), value.replace("}", "}}"), value]:
+            detail = detail.replace(form, "<redacted>")
+    user = env.get("DB_USER")
+    if user:
+        detail = detail.replace(odbc_value(user), "<redacted-user>")
+        detail = re.sub(r"(['\"])" + re.escape(user) + r"\1", "'<redacted-user>'", detail)
+    detail = re.sub(
+        r"(?i)\b(PWD|PASSWORD|UID|USER ID)\s*=[^\r\n]*", "<connection credentials redacted>", detail
+    )
+    return f"Read-only SQL export failed during {stage} (SQLSTATE={state}): {detail[:1500]}"
+
+
 def choose_pages(
     pages: list[dict],
     limit: int,
@@ -118,12 +143,14 @@ def read_source(env: dict, args) -> list[dict]:
             "Export needs pyodbc and the SQL Server ODBC driver; use the annotation venv"
         ) from None
     connection = None
+    stage = "connect"
     try:
         connection = pyodbc.connect(
             connection_string(env), readonly=True, autocommit=False, timeout=15
         )
         connection.timeout = 60
         cursor = connection.cursor()
+        stage = "read reviewed pages"
         pages = choose_pages(
             rows(cursor, PAGES_SQL),
             args.limit,
@@ -133,20 +160,22 @@ def read_source(env: dict, args) -> list[dict]:
             args.complete_only,
         )
         for page in pages:
+            stage = "read reviewed tokens"
             page["source_tokens"] = rows(cursor, TOKENS_SQL, page["review_id"])
+            stage = "read reviewed exclusion regions"
             page["source_regions"] = rows(cursor, REGIONS_SQL, page["review_id"])
         # All queries finish before large files are copied. Immutable review IDs
         # remain in the manifest; even a subsequent new review cannot mix tokens.
         return pages
-    except pyodbc.Error:
-        raise RuntimeError(
-            "Read-only SQL export failed. Check source DB settings, permissions and schema; "
-            "credentials are not logged."
-        ) from None
+    except pyodbc.Error as exc:
+        raise RuntimeError(sql_error(exc, env, stage)) from None
     finally:
         if connection is not None:
-            connection.rollback()
-            connection.close()
+            for cleanup in (connection.rollback, connection.close):
+                try:
+                    cleanup()
+                except pyodbc.Error:
+                    pass
 
 
 def source_path(root: Path, value: str) -> Path:
@@ -284,12 +313,32 @@ def main() -> None:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true")
     mode.add_argument("--execute", action="store_true")
+    mode.add_argument(
+        "--check-db",
+        action="store_true",
+        help="Check SELECT queries only; no PDF/image access or export",
+    )
     args = parser.parse_args()
     if args.limit < 1 or not args.source_env.is_file():
         parser.error("Positive --limit and an existing --source-env are required")
     if args.execute and args.output_dir.exists():
         parser.error("Output already exists; choose a new directory")
     env = dict(dotenv_values(args.source_env))
+    if args.check_db:
+        pages = read_source(env, args)
+        print(
+            json.dumps(
+                {
+                    "db_queries_ok": True,
+                    "documents": len({p["document_id"] for p in pages}),
+                    "reviewed_pages": len(pages),
+                    "reviewed_tokens": sum(len(p["source_tokens"]) for p in pages),
+                },
+                indent=2,
+            )
+        )
+        print("DB CHECK ONLY: no files exported and no DB rows changed.")
+        return
     storage = args.storage_root or Path(
         env.get("ANNOTATION_STORAGE_DIR") or "data/annotation_storage"
     )
