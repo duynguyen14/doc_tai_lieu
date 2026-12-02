@@ -12,6 +12,7 @@ venv
 .env.*
 !.env.example
 /models/
+/third_party/
 data
 output
 dist
@@ -27,6 +28,7 @@ tests
 *.pt
 *.onnx
 *.safetensors
+*.gguf
 *.pdiparams
 *.whl
 *.zip

@@ -19,6 +19,7 @@ htmlcov/
 # Models, wheels, user documents, logs and generated artifacts
 # Only model WEIGHTS at project root; app/models/ contains required Python code.
 /models/
+/third_party/
 data/
 output/
 dist/
@@ -35,6 +36,7 @@ tmp/
 *.pt
 *.onnx
 *.safetensors
+*.gguf
 *.pdiparams
 *.whl
 *.zip
