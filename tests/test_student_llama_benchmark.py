@@ -1,0 +1,95 @@
+"""Small schema fixtures, not generated documents or model benchmark inputs."""
+
+import copy
+import json
+import sys
+from types import SimpleNamespace
+
+import pytest
+from tools.benchmark_student_llama import freeze_records, paired_diff, score, summarize
+from tools.export_student_gguf import inspect_f32
+
+
+def target(number="unit-A"):
+    return {"n": {"no": number, "snd": None, "rt": None}, "a": []}
+
+
+def scored(value, expected, stopped=True):
+    result = score(json.dumps(value), expected, stopped)
+    result.update(elapsed_ms=100, generated_tokens=20)
+    return result
+
+
+def test_unchanged_wrong_output_is_not_mistaken_for_ground_truth_accuracy():
+    expected = target("correct")
+    gpu = scored(target("wrong"), expected)
+    cpu = scored(target("wrong"), expected)
+    row = {"id": "unit", "gpu": gpu, "cpu": cpu, "diff": paired_diff(gpu, cpu, expected)}
+    summary = summarize([row])
+    assert summary["identical_json"] == 1
+    assert summary["backends"]["cpu"]["field_f1"] < 1
+    assert summary["no_regression_gate"] == "PASS_ON_TEST_SET"
+
+
+def test_regression_gate_does_not_allow_improvement_to_hide_new_wrong_field():
+    expected = target("correct")
+    expected["n"]["snd"] = "sender"
+    before = copy.deepcopy(expected)
+    before["n"]["snd"] = "wrong"
+    after = copy.deepcopy(expected)
+    after["n"]["no"] = "new-wrong"
+    gpu, cpu = scored(before, expected), scored(after, expected)
+    row = {"id": "unit", "gpu": gpu, "cpu": cpu, "diff": paired_diff(gpu, cpu, expected)}
+    summary = summarize([row])
+    assert summary["field_regressions"] == 1
+    assert summary["field_improvements"] == 1
+    assert summary["backends"]["gpu"]["field_f1"] == summary["backends"]["cpu"]["field_f1"]
+    assert summary["no_regression_gate"] == "FAIL_DO_NOT_DEPLOY"
+
+
+def test_valid_json_cut_at_token_limit_cannot_pass_schema_gate():
+    expected = target()
+    gpu, cpu = scored(expected, expected), scored(expected, expected, False)
+    assert cpu["json_valid"] is True and cpu["schema_valid"] is False
+    assert paired_diff(gpu, cpu, expected)["new_invalid"] is True
+
+
+def test_gguf_inspection_rejects_quantized_tensor(tmp_path, monkeypatch):
+    fake = SimpleNamespace(
+        tensors=[SimpleNamespace(tensor_type=SimpleNamespace(name="Q8_0"), n_elements=4)]
+    )
+    monkeypatch.setitem(sys.modules, "gguf", SimpleNamespace(GGUFReader=lambda _: fake))
+    with pytest.raises(ValueError, match="F32"):
+        inspect_f32(tmp_path / "model.gguf", tmp_path)
+
+
+def test_frozen_eval_does_not_put_assistant_answer_in_prompt(tmp_path):
+    path = tmp_path / "test.jsonl"
+    from app.schemas.student_extraction import STUDENT_SCHEMA_VERSION
+
+    path.write_text(
+        json.dumps(
+            {
+                "id": "unit",
+                "schema_version": STUDENT_SCHEMA_VERSION,
+                "messages": [
+                    {"role": "user", "content": "opaque-unit-input"},
+                    {"role": "assistant", "content": json.dumps(target("answer-must-not-leak"))},
+                ],
+            }
+        )
+    )
+
+    class Tokenizer:
+        def apply_chat_template(self, messages, **kwargs):
+            assert kwargs["enable_thinking"] is False
+            return messages[0]["content"] + "<assistant>"
+
+        def __call__(self, prompt, **kwargs):
+            return {"input_ids": [1, 2]}
+
+    records = freeze_records(path, Tokenizer(), 10, 8)
+    assert "answer-must-not-leak" not in records[0]["prompt"]
+    assert records[0]["expected"]["n"]["no"] == "answer-must-not-leak"
+    with pytest.raises(ValueError, match="truncate"):
+        freeze_records(path, Tokenizer(), 9, 8)

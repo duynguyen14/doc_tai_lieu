@@ -1,0 +1,467 @@
+"""Compare CPU GGUF F32 with existing GPU API on the same frozen real test set.
+
+Starts only a private disposable CPU llama-server. Does not change production APIs.
+Reports contain private real inputs/outputs and stay in ignored output directories.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import socket
+import subprocess
+import time
+import urllib.request
+import uuid
+from datetime import UTC, datetime
+from pathlib import Path
+
+from app.schemas.student_extraction import STUDENT_SCHEMA_VERSION, validate_student_target
+from app.services.student_model_runtime import (
+    apply_student_chat_template,
+    parse_student_json_output,
+)
+from tools.export_student_gguf import model_inventory
+from tools.ocr_benchmark_bundle import digest
+from tools.ocr_benchmark_metrics import latency
+
+
+def post(url, payload, timeout=600):
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(payload, ensure_ascii=False).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        return json.load(response)
+
+
+def flatten(value, prefix="$"):
+    result = {}
+    if isinstance(value, dict):
+        for key in sorted(value):
+            result.update(flatten(value[key], f"{prefix}.{key}"))
+    elif isinstance(value, list):
+        for i, item in enumerate(value):
+            result.update(flatten(item, f"{prefix}[{i}]"))
+    else:
+        result[prefix] = value
+    return result
+
+
+def freeze_records(path, tokenizer, context, maximum):
+    result, seen = [], set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        if (
+            row.get("schema_version") != STUDENT_SCHEMA_VERSION
+            or row.get("id") in seen
+            or not row.get("id")
+        ):
+            raise ValueError("Wrong student schema or missing/duplicate dataset ID")
+        seen.add(row["id"])
+        messages = row.get("messages", [])
+        if len(messages) != 2 or [m.get("role") for m in messages] != ["user", "assistant"]:
+            raise ValueError("Expected the existing user/assistant evaluation records")
+        expected = json.loads(messages[1]["content"])
+        validate_student_target(expected)
+        prompt = apply_student_chat_template(
+            tokenizer, messages[:1], tokenize=False, add_generation_prompt=True
+        )
+        ids = tokenizer(prompt, add_special_tokens=False)["input_ids"]
+        if len(ids) + maximum > context:
+            raise ValueError(f"Context would truncate record {row['id']}")
+        result.append({"id": row["id"], "expected": expected, "prompt": prompt, "prompt_ids": ids})
+    if not result:
+        raise ValueError("Empty real test dataset")
+    return result
+
+
+def score(raw, expected, stopped):
+    result = {
+        "raw_output": raw,
+        "prediction": None,
+        "json_valid": False,
+        "schema_valid": False,
+        "truncated": not stopped,
+    }
+    try:
+        value = parse_student_json_output(raw)
+        result.update(json_valid=True, prediction=value)
+        validate_student_target(value)
+        result["schema_valid"] = stopped
+    except (TypeError, ValueError) as exc:
+        result["error"] = str(exc)
+    ef, pf = flatten(expected), flatten(result["prediction"]) if result["schema_valid"] else {}
+    correct = [k for k, v in ef.items() if k in pf and pf[k] == v]
+    result.update(
+        expected_fields=len(ef),
+        predicted_fields=len(pf),
+        correct_fields=len(correct),
+        correct_paths=correct,
+        exact=result["schema_valid"] and result["prediction"] == expected,
+        applicant_count_match=result["schema_valid"]
+        and len(result["prediction"]["a"]) == len(expected["a"]),
+    )
+    return result
+
+
+def paired_diff(gpu, cpu, expected):
+    gf = flatten(gpu["prediction"]) if gpu["schema_valid"] else {}
+    cf = flatten(cpu["prediction"]) if cpu["schema_valid"] else {}
+    ef = flatten(expected)
+    changes = []
+    for key in sorted(set(gf) | set(cf)):
+        if (key in gf) == (key in cf) and gf.get(key) == cf.get(key):
+            continue
+        changes.append(
+            {
+                "path": key,
+                "gpu_present": key in gf,
+                "cpu_present": key in cf,
+                "gpu": gf.get(key),
+                "cpu": cf.get(key),
+                "expected_present": key in ef,
+                "expected": ef.get(key),
+                "regression": key in ef
+                and key in gf
+                and gf[key] == ef[key]
+                and (key not in cf or cf[key] != ef[key]),
+                "improvement": key in ef
+                and key in cf
+                and cf[key] == ef[key]
+                and (key not in gf or gf[key] != ef[key]),
+            }
+        )
+    return {
+        "semantic_equal": gpu["schema_valid"]
+        and cpu["schema_valid"]
+        and gpu["prediction"] == cpu["prediction"],
+        "new_invalid": gpu["schema_valid"] and not cpu["schema_valid"],
+        "applicant_count_regression": gpu["applicant_count_match"]
+        and not cpu["applicant_count_match"],
+        "changes": changes,
+    }
+
+
+def summarize(rows):
+    summary = {"total": len(rows), "backends": {}}
+    for backend in ["gpu", "cpu"]:
+        values = [r[backend] for r in rows]
+        correct = sum(v["correct_fields"] for v in values)
+        expected = sum(v["expected_fields"] for v in values)
+        predicted = sum(v["predicted_fields"] for v in values)
+        summary["backends"][backend] = {
+            "json_valid": sum(v["json_valid"] for v in values),
+            "schema_valid": sum(v["schema_valid"] for v in values),
+            "exact_matches": sum(v["exact"] for v in values),
+            "applicant_count_matches": sum(v["applicant_count_match"] for v in values),
+            "correct_fields": correct,
+            "expected_fields": expected,
+            "predicted_fields": predicted,
+            "field_f1": 2 * correct / (expected + predicted) if expected + predicted else 0,
+            "latency": latency([v["elapsed_ms"] for v in values]),
+            "generated_tokens": sum(v["generated_tokens"] for v in values),
+        }
+    regressions = [
+        dict(id=r["id"], **c) for r in rows for c in r["diff"]["changes"] if c["regression"]
+    ]
+    summary.update(
+        identical_json=sum(r["diff"]["semantic_equal"] for r in rows),
+        changed_json=sum(not r["diff"]["semantic_equal"] for r in rows),
+        field_regressions=len(regressions),
+        regressions=regressions,
+        field_improvements=sum(c["improvement"] for r in rows for c in r["diff"]["changes"]),
+    )
+    passed = not regressions and all(
+        not r["diff"]["new_invalid"] and not r["diff"]["applicant_count_regression"] for r in rows
+    )
+    passed = passed and all(r["cpu"]["schema_valid"] for r in rows)
+    summary["no_regression_gate"] = "PASS_ON_TEST_SET" if passed else "FAIL_DO_NOT_DEPLOY"
+    return summary
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dataset-file", type=Path, required=True)
+    parser.add_argument("--model-dir", type=Path, required=True)
+    parser.add_argument("--gguf-dir", type=Path, required=True)
+    parser.add_argument("--llama-server", type=Path, required=True)
+    parser.add_argument("--gpu-project-root", type=Path, required=True)
+    parser.add_argument("--gpu-url", default="http://127.0.0.1:8005")
+    parser.add_argument("--gpu-model", default="student-extractor")
+    parser.add_argument("--cpu-port", type=int, default=18005)
+    parser.add_argument("--threads", type=int, default=16)
+    parser.add_argument("--batch-threads", type=int, default=16)
+    parser.add_argument("--context", type=int, default=8192)
+    parser.add_argument("--max-new-tokens", type=int, default=512)
+    parser.add_argument("--limit", type=int)
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--execute", action="store_true")
+    args = parser.parse_args()
+    if not (
+        1 <= args.threads <= 128 and 1 <= args.batch_threads <= 128 and 1 <= args.cpu_port <= 65535
+    ):
+        parser.error("Invalid thread budget/port")
+    if not args.llama_server.is_file():
+        parser.error("Local CPU llama-server binary is required")
+    if args.output_dir.exists():
+        parser.error("Choose a new output directory")
+    if args.limit is not None and args.limit < 1:
+        parser.error("limit must be positive")
+    model = args.model_dir.resolve()
+    gguf_dir = args.gguf_dir.resolve()
+    export = json.loads((gguf_dir / "export.json").read_text())
+    if export.get("output_type") != "F32" or set(export.get("tensor_types", {})) != {"F32"}:
+        parser.error("Only unquantized F32 GGUF is allowed")
+    if export["source_files"] != model_inventory(model):
+        parser.error("Source model differs from GGUF export provenance")
+    gguf = gguf_dir / "student-f32.gguf"
+    if digest(gguf) != export["gguf_sha256"]:
+        parser.error("GGUF checksum mismatch")
+    from transformers import AutoTokenizer
+
+    tokenizer = AutoTokenizer.from_pretrained(model, local_files_only=True, trust_remote_code=False)
+    rows = freeze_records(args.dataset_file, tokenizer, args.context, args.max_new_tokens)
+    if args.limit:
+        rows = rows[: args.limit]
+    binary = args.llama_server.resolve()
+    command = [
+        str(binary),
+        "-m",
+        str(gguf),
+        "--host",
+        "127.0.0.1",
+        "--port",
+        str(args.cpu_port),
+        "-ngl",
+        "0",
+        "-t",
+        str(args.threads),
+        "-tb",
+        str(args.batch_threads),
+        "-c",
+        str(args.context),
+        "--parallel",
+        "1",
+        "-ctk",
+        "f32",
+        "-ctv",
+        "f32",
+        "--flash-attn",
+        "off",
+        "--no-context-shift",
+        "--offline",
+        "--no-webui",
+    ]
+    print(
+        json.dumps({"execute": args.execute, "records": len(rows), "command": command}), flush=True
+    )
+    if not args.execute:
+        return
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", args.cpu_port))
+    with urllib.request.urlopen(args.gpu_url + "/v1/models", timeout=10) as f:
+        models = json.load(f)
+    served = next(m for m in models["data"] if m["id"] == args.gpu_model)
+    gpu_path = Path(served["root"])
+    if not gpu_path.is_absolute():
+        gpu_path = args.gpu_project_root / gpu_path
+    if gpu_path.resolve() != model:
+        raise ValueError("GPU API points to another model directory")
+    if any((model / f["path"]).stat().st_mtime > served["created"] for f in export["source_files"]):
+        raise ValueError(
+            "Source files changed after GPU server loaded; cannot certify the same snapshot"
+        )
+    args.output_dir.mkdir(parents=True)
+    (args.output_dir / "frozen_inputs.json").write_text(
+        json.dumps(rows, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    metadata = {
+        "created_at": datetime.now(UTC).isoformat(),
+        "dataset_sha256": digest(args.dataset_file),
+        "gguf_sha256": export["gguf_sha256"],
+        "llama_commit": export["llama_commit"],
+        "command": command,
+        "gpu_model": served,
+        "source_files": export["source_files"],
+        "cpu_cache_prompt": False,
+        "gpu_cache_isolation": "unique cache_salt per completion",
+        "max_new_tokens": args.max_new_tokens,
+    }
+    (args.output_dir / "run.json").write_text(json.dumps(metadata, indent=2) + "\n")
+    env = os.environ.copy()
+    env.update(
+        CUDA_VISIBLE_DEVICES="",
+        HF_HUB_OFFLINE="1",
+        OMP_NUM_THREADS=str(args.threads),
+        OPENBLAS_NUM_THREADS="1",
+    )
+    log = (args.output_dir / "llama-server.log").open("w")
+    process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=env)
+    cpu_url = f"http://127.0.0.1:{args.cpu_port}"
+    results = []
+    try:
+        deadline = time.monotonic() + 240
+        while True:
+            if process.poll() is not None:
+                raise RuntimeError("CPU server exited; inspect llama-server.log")
+            try:
+                with urllib.request.urlopen(cpu_url + "/health", timeout=2) as f:
+                    if f.status == 200:
+                        break
+            except OSError:
+                pass
+            if time.monotonic() > deadline:
+                raise RuntimeError("CPU server startup timed out")
+            time.sleep(0.5)
+        # Verify text tokenization independently, then submit the same IDs to both runtimes.
+        for row in rows:
+            actual = post(
+                cpu_url + "/tokenize",
+                {"content": row["prompt"], "add_special": False, "parse_special": True},
+            )["tokens"]
+            if actual != row["prompt_ids"]:
+                raise ValueError(f"GGUF/HF token IDs differ for {row['id']}")
+        print(json.dumps({"tokenizer_parity": True, "records": len(rows)}), flush=True)
+        # Warm up on an actual first-case prompt, with one token; never score or time this run.
+        post(
+            cpu_url + "/completion",
+            {
+                "prompt": rows[0]["prompt_ids"],
+                "n_predict": 1,
+                "temperature": 0,
+                "cache_prompt": False,
+            },
+        )
+        post(
+            args.gpu_url + "/v1/completions",
+            {
+                "model": args.gpu_model,
+                "prompt": rows[0]["prompt_ids"],
+                "max_tokens": 1,
+                "temperature": 0,
+                "cache_salt": str(uuid.uuid4()),
+            },
+        )
+        stop = [
+            x
+            for x in ["<|im_end|>", "<|endoftext|>", "<end_of_turn>"]
+            if x in tokenizer.get_vocab()
+        ]
+        with (args.output_dir / "records.jsonl").open("w", encoding="utf-8") as output:
+            for index, row in enumerate(rows):
+                started = time.perf_counter()
+                g = post(
+                    args.gpu_url + "/v1/completions",
+                    {
+                        "model": args.gpu_model,
+                        "prompt": row["prompt_ids"],
+                        "temperature": 0,
+                        "max_tokens": args.max_new_tokens,
+                        "stop": stop,
+                        "seed": 42,
+                        "cache_salt": str(uuid.uuid4()),
+                    },
+                )
+                elapsed = (time.perf_counter() - started) * 1000
+                gpu = score(
+                    g["choices"][0]["text"],
+                    row["expected"],
+                    g["choices"][0]["finish_reason"] == "stop",
+                )
+                gpu.update(
+                    elapsed_ms=elapsed,
+                    generated_tokens=g["usage"]["completion_tokens"],
+                    usage=g["usage"],
+                )
+                if g["usage"]["prompt_tokens"] != len(row["prompt_ids"]):
+                    raise ValueError("GPU prompt token count mismatch")
+                started = time.perf_counter()
+                c = post(
+                    cpu_url + "/completion",
+                    {
+                        "prompt": row["prompt_ids"],
+                        "n_predict": args.max_new_tokens,
+                        "temperature": 0,
+                        "samplers": ["temperature"],
+                        "repeat_penalty": 1,
+                        "presence_penalty": 0,
+                        "frequency_penalty": 0,
+                        "stop": stop,
+                        "seed": 42,
+                        "cache_prompt": False,
+                        "return_tokens": True,
+                    },
+                )
+                elapsed = (time.perf_counter() - started) * 1000
+                cpu = score(
+                    c["content"],
+                    row["expected"],
+                    c.get("stop_type") in ["eos", "word"] and not c.get("truncated", False),
+                )
+                cpu.update(
+                    elapsed_ms=elapsed,
+                    generated_tokens=c["tokens_predicted"],
+                    timings=c.get("timings"),
+                    stop_type=c.get("stop_type"),
+                    tokens=c.get("tokens"),
+                )
+                item = {
+                    "id": row["id"],
+                    "gpu": gpu,
+                    "cpu": cpu,
+                    "expected": row["expected"],
+                    "diff": paired_diff(gpu, cpu, row["expected"]),
+                }
+                results.append(item)
+                output.write(json.dumps(item, ensure_ascii=False) + "\n")
+                output.flush()
+                summary = summarize(results)
+                (args.output_dir / "summary.json").write_text(
+                    json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+                )
+                if len(results) == 5:
+                    (args.output_dir / "first_5_summary.json").write_text(
+                        json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+                    )
+                print(
+                    json.dumps(
+                        {
+                            "completed": index + 1,
+                            "total": len(rows),
+                            "id": row["id"],
+                            "gpu_ms": gpu["elapsed_ms"],
+                            "cpu_ms": cpu["elapsed_ms"],
+                            "same_json": item["diff"]["semantic_equal"],
+                            "regressions": sum(x["regression"] for x in item["diff"]["changes"]),
+                        }
+                    ),
+                    flush=True,
+                )
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+        log.close()
+    if len(results) != len(rows):
+        raise RuntimeError("Benchmark incomplete")
+    summary = summarize(results)
+    summary["complete"] = True
+    (args.output_dir / "summary.json").write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    print(json.dumps(summary, ensure_ascii=False, indent=2), flush=True)
+    if summary["no_regression_gate"] != "PASS_ON_TEST_SET":
+        raise SystemExit(2)
+
+
+if __name__ == "__main__":
+    main()
