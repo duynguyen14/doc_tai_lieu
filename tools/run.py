@@ -104,6 +104,7 @@ def main() -> None:
             "-ctk", settings.cpu_llama_kv_type,
             "-ctv", settings.cpu_llama_kv_type,
             "--flash-attn", settings.cpu_llama_flash_attn,
+            "--cache-ram", str(settings.cpu_llama_cache_ram_mib),
             "--no-context-shift",
             "--offline",
             "--no-webui",

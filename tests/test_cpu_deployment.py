@@ -325,3 +325,5 @@ def test_draft_student_gpu_guardrail_and_server_command(tmp_path):
     assert str(fake_draft.resolve()) in cmd
     assert "--spec-draft-n-max" in cmd and "8" in cmd
     assert "--spec-draft-threads" in cmd and "8" in cmd
+    s = Settings(_env_file=None, cpu_llama_cache_ram_mib=256)
+    assert s.cpu_llama_cache_ram_mib == 256

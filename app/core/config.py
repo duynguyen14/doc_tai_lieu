@@ -155,6 +155,7 @@ class Settings(BaseSettings):
     cpu_llama_draft_p_min: float = Field(default=0.5, ge=0.0, le=1.0)
     cpu_llama_draft_threads: int | None = Field(default=None, ge=1, le=128)
     cpu_llama_draft_batch_threads: int | None = Field(default=None, ge=1, le=128)
+    cpu_llama_cache_ram_mib: int = Field(default=512, ge=0, le=32768)
     cpu_api_host: str = "0.0.0.0"
     cpu_api_port: int = Field(default=18002, ge=1, le=65535)
     cpu_ocr_port: int = Field(default=18001, ge=1, le=65535)
