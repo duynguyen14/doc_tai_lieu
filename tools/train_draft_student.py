@@ -306,7 +306,7 @@ def main() -> None:
 
     model = AutoModelForCausalLM.from_pretrained(
         args.base_model,
-        torch_dtype=torch.bfloat16,
+        dtype=torch.bfloat16,
         local_files_only=args.offline,
         trust_remote_code=False,
     )
@@ -332,6 +332,8 @@ def main() -> None:
     model = get_peft_model(model, lora_config)
     model.print_trainable_parameters()
 
+    steps_per_epoch = max(1, len(train_items) // max(1, args.batch_size * args.grad_accum))
+    warmup_steps = max(1, int(steps_per_epoch * args.epochs * 0.10))
     args.output_dir.mkdir(parents=True, exist_ok=True)
     training_args = TrainingArguments(
         output_dir=str(args.output_dir),
@@ -341,7 +343,7 @@ def main() -> None:
         gradient_accumulation_steps=args.grad_accum,
         learning_rate=args.lr,
         weight_decay=0.01,
-        warmup_ratio=0.10,
+        warmup_steps=warmup_steps,
         lr_scheduler_type="cosine",
         bf16=True,
         logging_steps=10,
