@@ -114,6 +114,7 @@ def main() -> None:
             if draft_path is None or not draft_path.is_file():
                 raise RuntimeError(f"Missing CPU_LLAMA_DRAFT_GGUF_PATH: {draft_path}")
             cmd += [
+                "--spec-type", "draft-simple",
                 "--spec-draft-model", str(draft_path),
                 "--spec-draft-ngl", "0",
                 "--spec-draft-type-k", settings.cpu_llama_kv_type,

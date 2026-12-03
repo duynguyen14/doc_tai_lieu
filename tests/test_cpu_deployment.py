@@ -320,6 +320,7 @@ def test_draft_student_gpu_guardrail_and_server_command(tmp_path):
         draft_kv_type="f16",
     )
     cmd = server_command(args, fake_gguf)
+    assert "--spec-type" in cmd and "draft-simple" in cmd
     assert "--spec-draft-model" in cmd
     assert str(fake_draft.resolve()) in cmd
     assert "--spec-draft-n-max" in cmd and "8" in cmd

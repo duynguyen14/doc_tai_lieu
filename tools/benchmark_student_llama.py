@@ -452,6 +452,8 @@ def server_command(args, gguf):
                 cmd += [f"--spec-{spec_type}-size-m", str(spec_ngram_m)]
     draft_model = getattr(args, "draft_model", None)
     if draft_model is not None:
+        if not spec_type or spec_type == "none":
+            cmd += ["--spec-type", "draft-simple"]
         draft_kv = getattr(args, "draft_kv_type", None) or kv_type
         cmd += [
             "--spec-draft-model",
@@ -505,7 +507,14 @@ def main():
     parser.add_argument("--cache-prompt", action="store_true")
     parser.add_argument(
         "--spec-type",
-        choices=["none", "ngram-simple", "ngram-map-k", "ngram-map-k4v", "ngram-mod"],
+        choices=[
+            "none",
+            "draft-simple",
+            "ngram-simple",
+            "ngram-map-k",
+            "ngram-map-k4v",
+            "ngram-mod",
+        ],
         default="none",
     )
     parser.add_argument("--spec-ngram-n", type=int)
