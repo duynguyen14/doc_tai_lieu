@@ -281,3 +281,46 @@ def test_openvino_ocr_config_and_assets_validate(tmp_path):
     assert settings.cpu_ocr_page_workers == 2
     assert settings.cpu_ocr_numa_node == 1
     assert settings.cpu_ocr_cpu_cores == "20-39"
+
+
+def test_draft_student_gpu_guardrail_and_server_command(tmp_path):
+    from tools.benchmark_student_llama import server_command
+    from tools.train_draft_student import validate_gpu_guardrail
+
+    with pytest.raises(ValueError, match="GPU 0"):
+        validate_gpu_guardrail(0, allow_gpu_0=False)
+    validate_gpu_guardrail(1, allow_gpu_0=False)
+    validate_gpu_guardrail(0, allow_gpu_0=True)
+
+    fake_bin = tmp_path / "llama-server"
+    fake_gguf = tmp_path / "target.gguf"
+    fake_draft = tmp_path / "draft.gguf"
+    for f in (fake_bin, fake_gguf, fake_draft):
+        f.write_bytes(b"x")
+    args = SimpleNamespace(
+        numa_node=None,
+        cpu_cores=None,
+        load_mode="auto",
+        kv_type="f16",
+        flash_attn="on",
+        spec_type="none",
+        spec_ngram_n=None,
+        spec_ngram_m=None,
+        llama_server=fake_bin,
+        cpu_port=18005,
+        threads=8,
+        batch_threads=20,
+        context=4096,
+        draft_model=fake_draft,
+        draft_n_max=8,
+        draft_n_min=1,
+        draft_p_min=0.5,
+        draft_threads=8,
+        draft_batch_threads=20,
+        draft_kv_type="f16",
+    )
+    cmd = server_command(args, fake_gguf)
+    assert "--spec-draft-model" in cmd
+    assert str(fake_draft.resolve()) in cmd
+    assert "--spec-draft-n-max" in cmd and "8" in cmd
+    assert "--spec-draft-threads" in cmd and "8" in cmd

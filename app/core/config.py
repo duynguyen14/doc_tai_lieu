@@ -149,6 +149,12 @@ class Settings(BaseSettings):
     cpu_llama_flash_attn: Literal["off", "on", "auto"] = "on"
     cpu_llama_numa_node: int | None = None
     cpu_llama_cpu_cores: str | None = None
+    cpu_llama_draft_gguf_path: Path | None = None
+    cpu_llama_draft_n_max: int = Field(default=8, ge=1, le=64)
+    cpu_llama_draft_n_min: int = Field(default=1, ge=0, le=32)
+    cpu_llama_draft_p_min: float = Field(default=0.5, ge=0.0, le=1.0)
+    cpu_llama_draft_threads: int | None = Field(default=None, ge=1, le=128)
+    cpu_llama_draft_batch_threads: int | None = Field(default=None, ge=1, le=128)
     cpu_api_host: str = "0.0.0.0"
     cpu_api_port: int = Field(default=18002, ge=1, le=65535)
     cpu_ocr_port: int = Field(default=18001, ge=1, le=65535)

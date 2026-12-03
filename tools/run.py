@@ -91,7 +91,7 @@ def main() -> None:
                     f"--membind={settings.cpu_llama_numa_node}",
                 ]
                 load_mode = "none"
-        return prefix + [
+        cmd = prefix + [
             str(bin_path),
             "-m", str(gguf_path),
             "--host", "127.0.0.1",
@@ -109,6 +109,24 @@ def main() -> None:
             "--no-webui",
             "--load-mode", load_mode,
         ]
+        if settings.cpu_llama_draft_gguf_path is not None:
+            draft_path = settings.resolve_optional_project_path(settings.cpu_llama_draft_gguf_path)
+            if draft_path is None or not draft_path.is_file():
+                raise RuntimeError(f"Missing CPU_LLAMA_DRAFT_GGUF_PATH: {draft_path}")
+            cmd += [
+                "--spec-draft-model", str(draft_path),
+                "--spec-draft-ngl", "0",
+                "--spec-draft-type-k", settings.cpu_llama_kv_type,
+                "--spec-draft-type-v", settings.cpu_llama_kv_type,
+                "--spec-draft-n-max", str(settings.cpu_llama_draft_n_max),
+                "--spec-draft-n-min", str(settings.cpu_llama_draft_n_min),
+                "--spec-draft-p-min", str(settings.cpu_llama_draft_p_min),
+            ]
+            if settings.cpu_llama_draft_threads is not None:
+                cmd += ["--spec-draft-threads", str(settings.cpu_llama_draft_threads)]
+            if settings.cpu_llama_draft_batch_threads is not None:
+                cmd += ["--spec-draft-threads-batch", str(settings.cpu_llama_draft_batch_threads)]
+        return cmd
 
     services = []
     if launch_llama:

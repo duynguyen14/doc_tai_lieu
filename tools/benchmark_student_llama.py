@@ -450,6 +450,29 @@ def server_command(args, gguf):
                 cmd += [f"--spec-{spec_type}-size-n", str(spec_ngram_n)]
             if spec_ngram_m is not None:
                 cmd += [f"--spec-{spec_type}-size-m", str(spec_ngram_m)]
+    draft_model = getattr(args, "draft_model", None)
+    if draft_model is not None:
+        draft_kv = getattr(args, "draft_kv_type", None) or kv_type
+        cmd += [
+            "--spec-draft-model",
+            str(Path(draft_model).resolve()),
+            "--spec-draft-ngl",
+            "0",
+            "--spec-draft-type-k",
+            draft_kv,
+            "--spec-draft-type-v",
+            draft_kv,
+        ]
+        if getattr(args, "draft_n_max", None) is not None:
+            cmd += ["--spec-draft-n-max", str(args.draft_n_max)]
+        if getattr(args, "draft_n_min", None) is not None:
+            cmd += ["--spec-draft-n-min", str(args.draft_n_min)]
+        if getattr(args, "draft_p_min", None) is not None:
+            cmd += ["--spec-draft-p-min", str(args.draft_p_min)]
+        if getattr(args, "draft_threads", None) is not None:
+            cmd += ["--spec-draft-threads", str(args.draft_threads)]
+        if getattr(args, "draft_batch_threads", None) is not None:
+            cmd += ["--spec-draft-threads-batch", str(args.draft_batch_threads)]
     return cmd
 
 
@@ -487,6 +510,13 @@ def main():
     )
     parser.add_argument("--spec-ngram-n", type=int)
     parser.add_argument("--spec-ngram-m", type=int)
+    parser.add_argument("--draft-model", type=Path)
+    parser.add_argument("--draft-n-max", type=int)
+    parser.add_argument("--draft-n-min", type=int)
+    parser.add_argument("--draft-p-min", type=float)
+    parser.add_argument("--draft-threads", type=int)
+    parser.add_argument("--draft-batch-threads", type=int)
+    parser.add_argument("--draft-kv-type", choices=["f32", "f16", "q8_0"])
     parser.add_argument("--context", type=int, default=8192)
     parser.add_argument("--max-new-tokens", type=int, default=512)
     parser.add_argument("--limit", type=int)
@@ -597,6 +627,13 @@ def main():
         "spec_type": args.spec_type,
         "spec_ngram_n": args.spec_ngram_n,
         "spec_ngram_m": args.spec_ngram_m,
+        "draft_model": str(args.draft_model.resolve()) if args.draft_model is not None else None,
+        "draft_n_max": args.draft_n_max,
+        "draft_n_min": args.draft_n_min,
+        "draft_p_min": args.draft_p_min,
+        "draft_threads": args.draft_threads,
+        "draft_batch_threads": args.draft_batch_threads,
+        "draft_kv_type": args.draft_kv_type,
         "command": command,
         "gpu_model": served,
         "source_files": export["source_files"],

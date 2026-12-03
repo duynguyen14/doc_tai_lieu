@@ -64,6 +64,11 @@ def asset_report(settings: Settings, group: str = "all") -> list[dict[str, Any]]
                     "student.gguf",
                     settings.resolve_optional_project_path(settings.cpu_llama_gguf_path),
                 )
+            if settings.cpu_llama_draft_gguf_path is not None:
+                check(
+                    "student.draft_gguf",
+                    settings.resolve_optional_project_path(settings.cpu_llama_draft_gguf_path),
+                )
         else:
             index = directory / "model.safetensors.index.json"
             if index.is_file():
