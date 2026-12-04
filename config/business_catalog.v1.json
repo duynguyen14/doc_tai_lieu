@@ -1,5 +1,5 @@
 {
-  "version": "business-catalog-v3",
+  "version": "business-catalog-v4",
   "catalogs": {
     "gender": {
       "on_unmapped": "null",
@@ -50,7 +50,9 @@
             "Phổ thông",
             "P",
             "Ordinaire",
-            "Passeport ordinaire"
+            "Passeport ordinaire",
+            "Ordinary passport",
+            "Regular passport"
           ]
         },
         {
@@ -60,7 +62,8 @@
             "Ngoại giao",
             "D",
             "Diplomatique",
-            "Passeport diplomatique"
+            "Passeport diplomatique",
+            "Diplomatic passport"
           ]
         },
         {
@@ -70,7 +73,8 @@
             "Công vụ",
             "O",
             "Officiel",
-            "Passeport officiel"
+            "Passeport officiel",
+            "Official passport"
           ]
         },
         {
@@ -78,7 +82,8 @@
           "aliases": [
             "Service",
             "S",
-            "Passeport de service"
+            "Passeport de service",
+            "Service passport"
           ]
         }
       ],
@@ -101,7 +106,8 @@
             "1",
             "01",
             "Entrée unique",
-            "Une entrée"
+            "Une entrée",
+            "Single-entry visa"
           ]
         },
         {
@@ -113,7 +119,9 @@
             "Nhiều lần",
             "Nhiều",
             "Entrées multiples",
-            "Plusieurs entrées"
+            "Plusieurs entrées",
+            "Multiple-entry visa",
+            "Multiple-entry visas"
           ]
         }
       ],
@@ -161,7 +169,8 @@
             "Visa NG4"
           ]
         }
-      ]
+      ],
+      "pattern_values_only": true
     },
     "nationality": {
       "on_unmapped": "null",
@@ -3629,7 +3638,7 @@
       }
     },
     "sender_organization": {
-      "on_unmapped": "preserve",
+      "on_unmapped": "null",
       "items": []
     }
   },

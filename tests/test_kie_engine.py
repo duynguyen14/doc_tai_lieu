@@ -153,15 +153,16 @@ def test_candidate_identity_ties_are_not_merged():
     passport = entity("pp", "PASSPORT_NUMBER", "P123")
     page = {
         "page_id": "p",
+        "ocr_image": {"width":100,"height":100},
         "tokens": [
-            {"ocr_review_token_id": e["entity_id"], "bbox": [0, 0, 80, 20]}
+            {"ocr_review_token_id": e["entity_id"], "text":e["text_spans"][0]["text"], "bbox": [0, 0, 80, 20]}
             for e in names + [passport]
         ],
     }
     record = {"input": {"pages": [page]}, "annotation": {"entities": [names[0], passport]}}
     assert len(person_candidates(record)) == 1
     record["annotation"]["entities"].append(names[1])
-    assert len(person_candidates(record)) == 3  # ties retained as provisional people
+    assert len(person_candidates(record)) == 0  # ambiguous mentions do not create extra applicants
 
 
 def test_catalog_codes_dedupe_and_dynamic_values_remain_arrays():

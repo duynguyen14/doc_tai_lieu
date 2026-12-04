@@ -129,6 +129,7 @@ class Settings(BaseSettings):
     cpu_ser_model_dir: Path = Path("models/kie/ser")
     cpu_re_model_dir: Path = Path("models/kie/re")
     cpu_kie_threads: int = Field(default=4, ge=1, le=128)
+    cpu_kie_re_batch_size: int = Field(default=8, ge=1, le=64)
     cpu_kie_entity_min_confidence: float = Field(default=0.5, ge=0., le=1.)
     cpu_kie_max_person_candidates: int = Field(default=64, ge=1, le=256)
     cpu_kie_max_relation_candidates: int = Field(default=20000, ge=1, le=100000)

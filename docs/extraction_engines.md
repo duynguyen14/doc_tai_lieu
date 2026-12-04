@@ -20,9 +20,10 @@ tokenizer, cấu hình llama, mapping và merge của nhánh này giữ nguyên.
 
 ```dotenv
 CPU_EXTRACTION_ENGINE=ser_re
-CPU_SER_MODEL_DIR=models/kie/ser
-CPU_RE_MODEL_DIR=models/kie/re
+CPU_SER_MODEL_DIR=models/kie_v2/ser
+CPU_RE_MODEL_DIR=models/kie_v2/re
 CPU_KIE_THREADS=4
+CPU_KIE_RE_BATCH_SIZE=8
 CPU_KIE_ENTITY_MIN_CONFIDENCE=0.5
 CPU_KIE_MAX_PERSON_CANDIDATES=64
 CPU_KIE_MAX_RELATION_CANDIDATES=20000
@@ -30,10 +31,28 @@ CPU_KIE_MAX_RELATION_CANDIDATES=20000
 
 SER cần `model.safetensors`, `config.json`, `tokenizer_config.json`,
 `tokenizer.json` và `processor_config.json` (hoặc `preprocessor_config.json`). RE
-cần `model.pt` và `config.json` của baseline `source_feature_mlp_64_16`. Runtime
-chỉ đọc local, không tải model, không gọi LLM dự phòng. Thiếu hoặc sai model thì
-startup báo lỗi. Chế độ SER/RE không yêu cầu file LLM/GGUF và không khởi động
-llama-server; các thiết lập llama cũ có thể giữ trong `.env` để chuyển lại.
+cần `model.pt` và `config.json`. Hỗ trợ `transformer_layout_re_v2` (v2) và
+`source_feature_mlp_64_16` (bản cũ). RE v2 cần thêm `tokenizer/` và
+`encoder_config/config.json`; cấu hình encoder phải lấy từ đúng base model đã
+train, không suy đoán kích thước từ trọng số. Chuẩn bị từ các file sẵn trên Linux:
+
+```bash
+.venv-cpu/bin/python -m tools.prepare_kie_v2 \
+  --ser-source /home/nab/tailieu/output/kie_ser_grounded_v2/best_model \
+  --re-source /home/nab/tailieu/output/kie_re_transformer_v2 \
+  --encoder-config /duong/dan/cache/xlm-roberta-base/config.json \
+  --output-dir models/kie_v2
+```
+
+Tool kiểm SHA256, không ghi đè artifact khác, không tải model. Thư mục kết quả có
+manifest để chuyển riêng, không đưa vào Git. Runtime dựng encoder từ cấu hình
+local rồi nạp toàn bộ checkpoint strict; không tải base weights, không gọi LLM
+dự phòng. Text pair, marker ANCHOR/ENTITY, mean pooling, geometry scaler, head
+và ngưỡng RE giữ đúng hợp đồng train v2. Batch size chỉ thay đổi cách chia lượt
+CPU; không đổi ngưỡng sau khi xem test.
+
+Thiếu hoặc sai model thì startup báo lỗi. Chế độ SER/RE không yêu cầu file
+LLM/GGUF và không khởi động llama-server; thiết lập llama có thể giữ để đổi lại.
 
 Sau khi đổi `.env`, dừng supervisor hiện tại bằng Ctrl+C rồi chạy lại:
 
@@ -59,18 +78,24 @@ train, xử lý overflow và kiểm tra không mất word. Khi cần chia subwor
 đại diện word; không đưa metadata overflow vào model. Token/bbox ngoài ảnh hoặc
 hash/kích thước ảnh không khớp gây lỗi thay vì âm thầm dùng ảnh khác.
 
-Các số hộ chiếu bằng nhau sau bỏ dấu cách/ký tự phân cách tạo một ứng viên
-người; tên chỉ làm anchor bổ sung khi có liên kết cùng hàng duy nhất ở cả hai
-phía. Các tên không có bằng chứng đó giữ thành ứng viên riêng. Không ghép tên
-gần giống hoặc chọn danh tính bằng điểm confidence. Danh sách này là ứng viên,
-có thể chứa người tiền nhiệm hoặc người ký do checkpoint hiện tại chưa có
-classifier xác nhận vai trò applicant.
+SER tạo mention có nguồn, không tự tạo applicant từ mỗi mention tên.
+Bước danh tính nhận grid từ đường kẻ trong đúng ảnh OCR (RAM); nếu không có grid
+hợp lệ thì xét hàng/khối theo các cột định danh lặp lại. Tên xuống dòng trong cùng
+ô được ghép thành entity có danh sách fragment nguồn. Bản ghi cần tên cùng bằng
+chứng hộ chiếu/ngày sinh. Tên ở cột quan hệ/chức danh và tên đứng riêng vẫn giữ
+trong debug, không tự sinh thêm người. Không có quy tắc riêng cho tên, số hộ
+chiếu, quốc gia hay số người của một hồ sơ cụ thể.
 
-RE chấm các cặp người/trường/entity, giữ mọi LINK được chấp nhận, không chọn một
-giá trị thắng theo confidence. Anchor định danh giữ bằng chứng trực tiếp. Vượt
-giới hạn số ứng viên/cặp thì báo lỗi, không lặng lẽ cắt bớt. Những số điểm thấp
-và các liên kết được chấp nhận xem được trong debug; không coi confidence là
-bảo đảm đúng ngữ nghĩa.
+Hộ chiếu bằng nhau liên kết các bản ghi có nguồn; tên trùng nhưng hộ chiếu khác
+không bị gộp. Record không có passport có thể được hỗ trợ bằng cặp tên/ngày sinh;
+không tự ghép các record thiếu passport chỉ bằng tên. Chưa đủ bằng chứng thì giữ
+unresolved. Cấu trúc suy ra từ bbox vẫn là giả thuyết, cần kiểm trên nguồn.
+
+RE chỉ chấm các cặp phù hợp với quyền sở hữu theo hàng/ô. Anchor của record giữ
+bằng chứng trực tiếp. Nếu một mention ngoài record được RE nối vào nhiều người,
+các cạnh chuyển sang UNRESOLVED thay vì chọn điểm cao nhất hoặc rải vào mọi người.
+Thông tin chung toàn nhóm chưa có bằng chứng scope sẽ giữ unresolved. Không có
+bộ phân loại ngữ nghĩa xác nhận vai trò applicant, nên record vẫn cần đối chiếu.
 
 Đầu ra dùng các mảng giá trị; alias danh mục được map về cùng mã rồi dedupe.
 Danh mục không map được trả `[null]`, giữ literal và cảnh báo ở debug. Ngày số
@@ -91,8 +116,9 @@ cùng timing `ser_ms`, `person_candidates_ms`, `re_ms`, `mapping_ms`,
 sinh token như LLM. `extraction` ở debug SER/RE giữ mảng ứng viên; debug LLM giữ
 object compact cũ. API extract giữ cùng schema mảng ở cả hai engine.
 
-Các checkpoint này là **thử nghiệm**: SER còn nhận cả chữ nền thành entity và
-RE còn yếu ở người tiền nhiệm/khác trang. Tích hợp API không làm tăng chất lượng
+Các checkpoint và thuật toán nối mới cần đánh giá end-to-end; điểm train SER/RE
+không phải độ chính xác của JSON cuối. Còn giới hạn ở người tiền nhiệm, vai trò,
+bảng không kẻ, cấu trúc nhiều cột và liên kết khác trang. Tích hợp API không làm tăng chất lượng
 model. Các trường model chưa hỗ trợ không được bịa ra. Không coi readiness là
 xác nhận hồ sơ đúng, không dùng output này làm nhãn gold tự động.
 
@@ -103,3 +129,16 @@ Sửa/test ở repo CPU-only local, commit/push `doc_tai_lieu`, SSH Linux pull
 Không sửa source code riêng trên server. `.env`, model, ảnh, PDF, log và kết quả
 thử nằm ngoài Git. Chuyển model riêng theo thư mục phía trên và kiểm hash; giữ
 backup `.env` trước khi đổi chế độ.
+
+## Danh mục
+
+Giữ nguyên tập mã nguồn đã chốt (quốc tịch 285 mã), chỉ mở rộng alias. Mọi mã
+khớp pattern vẫn phải thuộc tập mã; NG999 không được tự chấp nhận. Fuzzy xét điểm
+cao nhất và đối thủ của mã khác, kể cả đối thủ dưới ngưỡng nhưng nằm trong khoảng
+mơ hồ. Mảng SER/RE giữ các mã ứng viên khi AMBIGUOUS, cùng điểm/alias trong debug;
+không chọn một mã thắng. Điểm fuzzy không phải xác suất đúng.
+
+Cơ quan gửi hiện chưa có mã nguồn và model chưa phân loại loại đề nghị: để null
+và cảnh báo, không tự đặt mã. Alias không khôi phục được text bị SER gán sai loại.
+Dữ liệu thực tế dùng để ghi nhận các giá trị chưa map, không tự động thêm alias
+hoặc mã theo dự đoán. Muốn bổ sung alias cần đối chiếu nguồn và tránh alias mơ hồ.

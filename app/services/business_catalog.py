@@ -12,7 +12,7 @@ from typing import Any, Literal
 
 from app.core.config import Settings
 
-MappingStatus = Literal["NULL", "EXACT", "ALIAS", "PATTERN", "FUZZY", "UNMAPPED"]
+MappingStatus = Literal["NULL", "EXACT", "ALIAS", "PATTERN", "FUZZY", "AMBIGUOUS", "UNMAPPED"]
 
 
 def normalize_catalog_alias(value: str) -> str:
@@ -23,9 +23,7 @@ def normalize_catalog_alias(value: str) -> str:
     # Keep letters and digits from every writing system.  The previous ASCII-only
     # regex silently reduced aliases such as 日本, 中国 or Arabic names to an
     # empty string, making native-language catalog entries impossible to match.
-    searchable = "".join(
-        character if character.isalnum() else " " for character in without_marks
-    )
+    searchable = "".join(character if character.isalnum() else " " for character in without_marks)
     return " ".join(searchable.casefold().split())
 
 
@@ -49,6 +47,7 @@ class CatalogMappingDecision:
     matched_alias: str | None = None
     match_score: float | None = None
     second_best_score: float | None = None
+    candidates: list[dict[str, Any]] = dataclass_field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -60,6 +59,7 @@ class CatalogMappingDecision:
             "matched_alias": self.matched_alias,
             "match_score": self.match_score,
             "second_best_score": self.second_best_score,
+            "candidates": self.candidates,
         }
 
 
@@ -104,7 +104,7 @@ class _Catalog:
             self.compact_uppercase
             and self.canonical_pattern is not None
             and self.canonical_pattern.fullmatch(candidate)
-            and (not self.pattern_values_only or candidate in self.canonical_values)
+            and candidate in self.canonical_values
         ):
             return candidate, "PATTERN", None, 100.0, None
         if (
@@ -118,7 +118,7 @@ class _Catalog:
                 if len(self.fuzzy_cache) >= 1024:
                     self.fuzzy_cache.clear()
                 self.fuzzy_cache[normalized] = cached
-            if cached[1] == "FUZZY":
+            if cached[1] in {"FUZZY", "AMBIGUOUS"}:
                 return cached
             fuzzy_score = cached[3]
             fuzzy_second_best = cached[4]
@@ -136,42 +136,35 @@ class _Catalog:
     def _fuzzy_match(
         self, normalized: str
     ) -> tuple[str | None, MappingStatus, str | None, float | None, float | None]:
+        ranked = self.rank_fuzzy(normalized)
+        if not ranked:
+            return None, "UNMAPPED", None, None, None
+        best_score, best_canonical, best_label = ranked[0]
+        second_best_score = ranked[1][0] if len(ranked) > 1 else 0.0
+        if best_score >= self.fuzzy_threshold:
+            if best_score - second_best_score >= self.fuzzy_min_margin:
+                return best_canonical, "FUZZY", best_label, best_score, second_best_score
+            return None, "AMBIGUOUS", None, best_score, second_best_score
+        return None, "UNMAPPED", None, best_score, second_best_score
+
+    def rank_fuzzy(self, normalized: str) -> list[tuple[float, str, str]]:
         best_by_canonical: dict[str, tuple[float, str]] = {}
         for alias, canonical, label in self.fuzzy_candidates:
             # SequenceMatcher cannot exceed this length-only upper bound.  Skip
             # impossible candidates before running the more expensive matcher.
-            max_possible = 200.0 * min(len(normalized), len(alias)) / (
-                len(normalized) + len(alias)
-            )
-            if max_possible < self.fuzzy_threshold:
+            max_possible = 200.0 * min(len(normalized), len(alias)) / (len(normalized) + len(alias))
+            # Runner-up aliases below the acceptance threshold still count for
+            # ambiguity. Pruning them at threshold made the margin look larger.
+            if max_possible < self.fuzzy_threshold - self.fuzzy_min_margin:
                 continue
             score = _fuzzy_similarity(normalized, alias)
             previous = best_by_canonical.get(canonical)
             if previous is None or score > previous[0]:
                 best_by_canonical[canonical] = (score, label)
-        ranked = sorted(
-            (
-                (score, canonical, label)
-                for canonical, (score, label) in best_by_canonical.items()
-            ),
+        return sorted(
+            ((score, canonical, label) for canonical, (score, label) in best_by_canonical.items()),
             reverse=True,
         )
-        if not ranked:
-            return None, "UNMAPPED", None, None, None
-        best_score, best_canonical, best_label = ranked[0]
-        second_best_score = ranked[1][0] if len(ranked) > 1 else 0.0
-        if (
-            best_score >= self.fuzzy_threshold
-            and best_score - second_best_score >= self.fuzzy_min_margin
-        ):
-            return (
-                best_canonical,
-                "FUZZY",
-                best_label,
-                best_score,
-                second_best_score,
-            )
-        return None, "UNMAPPED", None, best_score, second_best_score
 
 
 class BusinessCatalogMapper:
@@ -302,9 +295,7 @@ class BusinessCatalogMapper:
                     self._map_value(applicant, alias, field, index, decisions)
         return output, decisions
 
-    def map_value(
-        self, field: str, value: Any
-    ) -> tuple[str | None, MappingStatus]:
+    def map_value(self, field: str, value: Any) -> tuple[str | None, MappingStatus]:
         """Map one specialist value without exposing raw catalog internals."""
         catalog = self._catalogs.get(field)
         if catalog is None:
@@ -312,6 +303,32 @@ class BusinessCatalogMapper:
                 return None, "NULL"
             return str(value).strip(), "UNMAPPED"
         return catalog.map(value)
+
+    def map_decision(self, field: str, value: Any, applicant_index=None) -> CatalogMappingDecision:
+        """Auditable decision; ambiguous candidates remain codes, never invented labels."""
+        catalog = self._catalogs.get(field)
+        raw = None if value is None else str(value)
+        if catalog is None:
+            return CatalogMappingDecision(
+                field, applicant_index, raw, None, "NULL" if not raw else "UNMAPPED"
+            )
+        canonical, status, alias, score, second = catalog.match(value)
+        choices = []
+        if status == "AMBIGUOUS":
+            choices = [
+                {"code": code, "score": s, "matched_alias": label}
+                for s, code, label in catalog.rank_fuzzy(normalize_catalog_alias(raw or ""))
+                if s
+                >= max(
+                    catalog.fuzzy_threshold - catalog.fuzzy_min_margin,
+                    (score or 0) - catalog.fuzzy_min_margin,
+                )
+            ]
+        if status == "UNMAPPED":
+            canonical = None
+        return CatalogMappingDecision(
+            field, applicant_index, raw, canonical, status, alias, score, second, choices
+        )
 
     def _map_value(
         self,
@@ -339,4 +356,3 @@ class BusinessCatalogMapper:
                 second_best_score=second_best_score,
             )
         )
-

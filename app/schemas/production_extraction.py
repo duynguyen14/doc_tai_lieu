@@ -186,6 +186,7 @@ class ProductionCatalogMappingEntry(BaseModel):
     matched_alias: str | None = None
     match_score: float | None = Field(default=None, ge=0.0, le=100.0)
     second_best_score: float | None = Field(default=None, ge=0.0, le=100.0)
+    candidates: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class ProductionCatalogMappingReport(BaseModel):

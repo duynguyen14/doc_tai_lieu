@@ -95,6 +95,15 @@ def asset_report(settings: Settings, group: str = "all") -> list[dict[str, Any]]
         check("ser.processor", processor if processor.is_file() else ser / "preprocessor_config.json")
         check("re.weights", re / "model.pt")
         check("re.config", re / "config.json")
+        if (re / "config.json").is_file():
+            try:
+                architecture = json.loads((re / "config.json").read_text(encoding="utf-8")).get("architecture")
+                if architecture == "transformer_layout_re_v2":
+                    check("re.encoder_config", re / "encoder_config" / "config.json")
+                    for name in ("tokenizer.json", "tokenizer_config.json"):
+                        check(f"re.{name}", re / "tokenizer" / name)
+            except (ValueError, TypeError, AttributeError):
+                checks.append({"name": "re.config_valid", "path": str(re / "config.json"), "ok": False})
     if group in {"all", "student", "extraction"}:
         check("catalog", settings.resolve_project_path(settings.production_catalog_path))
     return checks

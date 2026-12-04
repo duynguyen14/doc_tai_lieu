@@ -5,7 +5,6 @@ from __future__ import annotations
 import base64
 import hashlib
 import io
-import json
 import math
 import re
 import time
@@ -13,7 +12,9 @@ from dataclasses import dataclass
 
 from app.services.exceptions import ProductionExtractionError
 from app.services.kie_features import relation_features
-from app.services.kie_output import FIELD_LABELS, build_output, person_candidates
+from app.services.kie_identity import constrain_relations, resolve_identities, ruled_tables
+from app.services.kie_output import FIELD_LABELS, build_output
+from app.services.kie_relation import RelationRuntime
 
 
 @dataclass
@@ -33,7 +34,6 @@ class CpuKieRuntime:
 
         validate_assets(settings, "extraction")
         import torch
-        from torch import nn
         from transformers import LayoutLMv3ForTokenClassification, LayoutLMv3Processor
 
         self.settings = settings
@@ -56,36 +56,15 @@ class CpuKieRuntime:
             raise ProductionExtractionError(
                 "SER checkpoint does not contain the required business BIO labels."
             )
-        self.config = json.loads((self.re_dir / "config.json").read_text(encoding="utf-8"))
-        if self.config.get("architecture") != "source_feature_mlp_64_16":
-            raise ProductionExtractionError("Unsupported RE feature/model contract.")
-        features = self.config["features"]
-        if len(features) != len(self.config["mean"]) or len(features) != len(self.config["std"]):
-            raise ProductionExtractionError("RE feature scaler dimensions differ.")
-        if (
-            not 0 <= self.config["threshold"] <= 1
-            or any(not math.isfinite(s) or s <= 0 for s in self.config["std"])
-            or any(not math.isfinite(m) for m in self.config["mean"])
-        ):
-            raise ProductionExtractionError("Invalid RE scaler/threshold.")
-        self.re = nn.Sequential(
-            nn.Linear(len(features), 64),
-            nn.ReLU(),
-            nn.Dropout(0.1),
-            nn.Linear(64, 16),
-            nn.ReLU(),
-            nn.Linear(16, 1),
-        )
-        self.re.load_state_dict(
-            torch.load(self.re_dir / "model.pt", map_location="cpu", weights_only=True)
-        )
-        self.re.eval()
-        self.mean = torch.tensor(self.config["mean"], dtype=torch.float32)
-        self.std = torch.tensor(self.config["std"], dtype=torch.float32)
+        self.re = RelationRuntime(self.re_dir, torch, settings.cpu_kie_re_batch_size)
+        self.config = self.re.config
 
     def warmup(self):
+        import base64
+        import hashlib
+
         from PIL import Image
-        import base64, hashlib
+
         from app.schemas.production_extraction import KieOcrPage, KieOcrToken
 
         with Image.new("RGB", (100, 60), "white") as image:
@@ -104,8 +83,7 @@ class CpuKieRuntime:
             ],
         )
         self._predict_page(page)
-        with self.torch.inference_mode():
-            self.re(self.torch.zeros((1, len(self.config["features"]))))
+        self.re.warmup()
 
     def _predict_page(self, page):
         from PIL import Image
@@ -295,7 +273,9 @@ class CpuKieRuntime:
         record, word_count = self._entities(ocr.kie_pages, request_id)
         ser_ms = (time.perf_counter() - start) * 1000
         start = time.perf_counter()
-        people = person_candidates(record)
+        grids = {f"page_{p.page_number}": ruled_tables(p) for p in ocr.kie_pages}
+        resolution = resolve_identities(record, grids)
+        people = resolution.people
         if len(people) > self.settings.cpu_kie_max_person_candidates:
             raise ProductionExtractionError(
                 "SER produced too many provisional people; no candidates were silently discarded."
@@ -318,6 +298,15 @@ class CpuKieRuntime:
                         subject["kind"] == "CASE"
                     ):
                         continue
+                    eid = entity["entity_id"]
+                    if eid in resolution.suppressed:
+                        continue
+                    if subject["kind"] == "APPLICANT":
+                        owners = resolution.owners.get(eid)
+                        if owners and subject["subject_id"] not in owners:
+                            continue
+                        if label in {"FULL_NAME", "PASSPORT_NUMBER"} and not owners:
+                            continue
                     rel = {
                         "subject_id": subject["subject_id"],
                         "entity_id": entity["entity_id"],
@@ -328,26 +317,33 @@ class CpuKieRuntime:
                             "Too many RE candidates; no relations were silently discarded."
                         )
                     feat = relation_features(record, rel)
-                    features.append([feat.get(k, 0.0) for k in self.config["features"]])
+                    features.append(feat)
                     relations.append(rel)
-        if features:
-            torch = self.torch
-            with torch.inference_mode():
-                x = (torch.tensor(features, dtype=torch.float32) - self.mean) / self.std
-                scores = self.re(x).squeeze(-1).sigmoid().tolist()
-            subjects = {s["subject_id"]: s for s in record["annotation"]["subjects"]}
-            for rel, score in zip(relations, scores, strict=True):
-                is_anchor = rel["entity_id"] in subjects[rel["subject_id"]]["anchor_entity_ids"]
-                rel.update(
-                    score=score,
-                    decision="LINK"
-                    if is_anchor or score >= self.config["threshold"]
-                    else "NO_LINK",
-                    evidence="IDENTITY_ANCHOR" if is_anchor else "RE_BASELINE",
-                )
+        scores = self.re.predict(record, relations, features)
+        subjects = {s["subject_id"]: s for s in record["annotation"]["subjects"]}
+        for rel, score in zip(relations, scores, strict=True):
+            is_anchor = rel["entity_id"] in subjects[rel["subject_id"]]["anchor_entity_ids"]
+            rel.update(
+                score=score,
+                decision="LINK" if is_anchor or score >= self.re.threshold else "NO_LINK",
+                evidence="SOURCE_IDENTITY_RECORD" if is_anchor else "RE_MODEL",
+            )
+        constrain_relations(relations, resolution)
         re_ms = (time.perf_counter() - start) * 1000
         start = time.perf_counter()
         output, report, warnings = build_output(record, relations, mapper)
+        if resolution.unresolved:
+            warnings.append(
+                f"UNRESOLVED_IDENTITY_OR_OWNERSHIP: {len(resolution.unresolved)} "
+                "source mentions/links retained in debug."
+            )
+        if not people and any(
+            e["labels"] == ["FULL_NAME"] for e in record["annotation"]["entities"]
+        ):
+            warnings.append(
+                "NO_SUPPORTED_PERSON_RECORD: name mentions were not promoted to applicants "
+                "without identity evidence."
+            )
         mapping_ms = (time.perf_counter() - start) * 1000
         return KieResult(
             output,
@@ -361,10 +357,16 @@ class CpuKieRuntime:
             },
             {
                 "runtime": "cpu",
-                "checkpoint_quality": "EXPERIMENTAL_SILVER",
+                "checkpoint_quality": "REQUIRES_END_TO_END_REVIEW",
+                "re_architecture": self.re.architecture,
+                "ser_model": str(self.model_dir),
+                "re_model": str(self.re_dir),
                 "word_count": word_count,
                 "entities": record["annotation"]["entities"],
                 "person_candidates": people,
+                "source_records": resolution.records,
+                "unresolved": resolution.unresolved,
+                "suppressed_identity_mentions": sorted(resolution.suppressed),
                 "relations": relations,
                 "relation_threshold": self.config["threshold"],
                 "request_type_supported": False,

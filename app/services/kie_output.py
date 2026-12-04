@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections import defaultdict
 from datetime import date
 
 from app.schemas.production_extraction import (
@@ -68,62 +67,10 @@ def literal(entity):
 
 
 def person_candidates(record):
-    """Passport equality, or mutually unique same-row name/passport evidence.
+    # Compatibility entry point; production also consumes owners/unresolved evidence.
+    from app.services.kie_identity import resolve_identities
 
-    Every unmatched name remains a separate provisional person. Never merge a
-    name-only person into another by RE probability or by fuzzy name matching.
-    """
-    entities = record["annotation"]["entities"]
-    pages = {p["page_id"]: p for p in record["input"]["pages"]}
-    people = {}
-    for e in entities:
-        if e["labels"] != ["PASSPORT_NUMBER"]:
-            continue
-        key = "".join(c for c in literal(e).upper() if c.isalnum())
-        if key:
-            people.setdefault(
-                key,
-                {
-                    "subject_id": "person_" + str(len(people) + 1),
-                    "kind": "APPLICANT",
-                    "anchor_entity_ids": [],
-                    "identity_status": "UNRESOLVED",
-                },
-            )["anchor_entity_ids"].append(e["entity_id"])
-    by_id = {e["entity_id"]: e for e in entities}
-
-    def boxes(entity):
-        for s in entity["ocr_spans"]:
-            p = pages[s["page_id"]]
-            t = next(t for t in p["tokens"] if t["ocr_review_token_id"] == s["ocr_review_token_id"])
-            yield s["page_id"], t["bbox"]
-
-    names = [e for e in entities if e["labels"] == ["FULL_NAME"]]
-    possible = defaultdict(set)
-    reverse = defaultdict(set)
-    for e in names:
-        for key, person in people.items():
-            for eid in person["anchor_entity_ids"]:
-                for page, a in boxes(e):
-                    for other, b in boxes(by_id[eid]):
-                        overlap = max(0, min(a[3], b[3]) - max(a[1], b[1]))
-                        if page == other and overlap / max(1, min(a[3] - a[1], b[3] - b[1])) >= 0.5:
-                            possible[e["entity_id"]].add((key, page))
-                            reverse[key, page].add(e["entity_id"])
-    for e in names:
-        options = possible[e["entity_id"]]
-        keys = {key for key, page in options if len(reverse[key, page]) == 1}
-        if len(keys) == 1 and len({key for key, page in options}) == 1:
-            people[next(iter(keys))]["anchor_entity_ids"].append(e["entity_id"])
-        else:
-            # The key is unique per physical mention, even for repeated names.
-            people["name:" + e["entity_id"]] = {
-                "subject_id": "person_" + str(len(people) + 1),
-                "kind": "APPLICANT",
-                "anchor_entity_ids": [e["entity_id"]],
-                "identity_status": "UNRESOLVED",
-            }
-    return list(people.values())
+    return resolve_identities(record).people
 
 
 def date_candidates(value):
@@ -188,12 +135,13 @@ def build_output(record, relations, mapper):
         note=MultiValueBusinessNote(), applicants=[MultiValueBusinessApplicant() for _ in people]
     )
     destinations = {
-        s["subject_id"]: (i, a) for i, (s, a) in enumerate(zip(people, output.applicants), 1)
+        s["subject_id"]: (i, a)
+        for i, (s, a) in enumerate(zip(people, output.applicants, strict=True), 1)
     }
     warnings = [
-        "SER_RE_EXPERIMENTAL: background/entity boundaries and cross-page associations require checking.",
-        "PERSON_ROLE_UNVERIFIED: detected person candidates may include predecessors or signatories.",
-        "REQUEST_TYPE_UNSUPPORTED: this checkpoint has no request-type classifier; no code was invented.",
+        "SER_RE_EXPERIMENTAL: entity boundaries and cross-page associations require checking.",
+        "PERSON_ROLE_UNVERIFIED: source records still require applicant-role review.",
+        "REQUEST_TYPE_UNSUPPORTED: checkpoint has no request-type classifier; no code invented.",
     ]
     entries = []
     for relation in relations:
@@ -208,20 +156,18 @@ def build_output(record, relations, mapper):
             continue
         raw = literal(entities[relation["entity_id"]])
         if field in CODE_FIELDS:
-            canonical, status = mapper.map_value(field, raw)
-            if status == "UNMAPPED":
-                canonical = None
+            decision = mapper.map_decision(field, raw, index)
+            entries.append(decision.as_dict())
+            if decision.status == "UNMAPPED":
                 warnings.append(f"CATALOG_UNMAPPED: {field}={raw!r} for candidate {index}.")
-            entries.append(
-                {
-                    "field": field,
-                    "applicant_index": index,
-                    "raw_value": raw,
-                    "canonical_value": canonical,
-                    "status": status,
-                }
-            )
-            values = [canonical] if canonical else []
+            if decision.status == "AMBIGUOUS":
+                warnings.append(
+                    f"CATALOG_AMBIGUOUS: {field}={raw!r} for candidate {index}; "
+                    "all plausible codes retained."
+                )
+                values = [item["code"] for item in decision.candidates]
+            else:
+                values = [decision.canonical_value] if decision.canonical_value else []
         elif field in DATE_FIELDS:
             values = date_candidates(raw)
             if not values:
