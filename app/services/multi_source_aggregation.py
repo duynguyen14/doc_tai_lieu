@@ -79,6 +79,7 @@ def _find_applicant(
     passport_number: str | None,
     full_name: str | None,
     birth_date: str | None,
+    allow_name_birth_matching: bool = True,
 ) -> MultiValueBusinessApplicant | None:
     passport_key = _passport_key(passport_number)
     if passport_key:
@@ -95,7 +96,7 @@ def _find_applicant(
             return matches[0]
 
     identity_key = _identity_key(full_name, birth_date)
-    if all(identity_key):
+    if allow_name_birth_matching and all(identity_key):
         matches = [
             applicant
             for applicant in applicants
@@ -116,6 +117,9 @@ def build_multi_source_output(
     mapped_target: dict[str, Any],
     passport_results: list[PassportMrzPageResult],
     catalog_mapper: BusinessCatalogMapper,
+    *,
+    base_output: MultiValueBusinessOutput | None = None,
+    allow_name_birth_matching: bool = True,
 ) -> MultiValueBusinessOutput:
     note = mapped_target.get("n")
     note = note if isinstance(note, dict) else {}
@@ -131,6 +135,8 @@ def build_multi_source_output(
             if isinstance(item, dict)
         ],
     )
+    if base_output is not None:
+        output = base_output.model_copy(deep=True)
 
     for result in passport_results:
         if not result.found:
@@ -144,6 +150,7 @@ def build_multi_source_output(
             passport_number=passport_number,
             full_name=full_name,
             birth_date=birth_date,
+            allow_name_birth_matching=allow_name_birth_matching,
         )
         if applicant is None:
             applicant = _blank_applicant()

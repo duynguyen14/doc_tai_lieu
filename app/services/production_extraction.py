@@ -33,6 +33,7 @@ class ProductionExtractionService:
         self._orientation: PaddleOrientationClassifier | None = None
         self._ocr: PaddleOcrEngine | None = None
         self._student: _StudentRuntime | None = None
+        self._kie = None
         self._http_client: httpx.Client | None = None
         self._models: list[ProductionModelStatus] = []
         from app.services.business_catalog import BusinessCatalogMapper
@@ -112,6 +113,7 @@ class ProductionExtractionService:
         if self._http_client is not None:
             self._http_client.close()
             self._http_client = None
+        self._kie = None
 
     def _remote_ocr_readiness(self) -> ProductionReadinessResponse:
         if self._http_client is None:
@@ -181,7 +183,8 @@ class ProductionExtractionService:
         filename: str,
         sha256: str,
     ) -> ProductionExtractionResponse:
-        if self._http_client is None or self._student is None:
+        runtime = self._kie if self.settings.cpu_extraction_engine == "ser_re" else self._student
+        if self._http_client is None or runtime is None:
             raise ProductionExtractionError("Split production runtime is not initialized.")
         total_started = time.perf_counter()
         request_id = str(uuid4())
@@ -197,6 +200,7 @@ class ProductionExtractionService:
                 response = self._http_client.post(
                     f"{self.settings.production_ocr_service_base_url}/reconstruct",
                     files={"file": (filename, source, "application/pdf")},
+                    **({"params": {"include_kie_inputs": "true"}} if self.settings.cpu_extraction_engine == "ser_re" else {}),
                 )
         except httpx.HTTPError as exc:
             LOGGER.exception(
@@ -249,6 +253,8 @@ class ProductionExtractionService:
             ocr_round_trip_ms,
             ocr_result.timings.total_ms,
         )
+        if self.settings.cpu_extraction_engine == "ser_re":
+            return self._extract_kie_response(ocr_result, request_id, filename, sha256, total_started)
         if ocr_result.reconstructed_text.strip():
             compact_output, generated_tokens, extraction_ms = self._student.generate(
                 ocr_result.reconstructed_text
@@ -322,11 +328,52 @@ class ProductionExtractionService:
             warnings=list(dict.fromkeys([*ocr_result.warnings, *catalog_warnings])),
         )
 
+    def _extract_kie_response(self, ocr_result, request_id, filename, sha256, total_started):
+        started = time.perf_counter()
+        result = self._kie.extract(ocr_result, request_id, self._catalog_mapper)
+        json_started = time.perf_counter()
+        output = build_multi_source_output({}, ocr_result.passport_results, self._catalog_mapper,
+                                          base_output=result.output, allow_name_birth_matching=False)
+        json_ms = (time.perf_counter()-json_started)*1000
+        response = ProductionExtractionResponse(
+            request_id=request_id, filename=filename, sha256=sha256, page_count=ocr_result.page_count,
+            engine="ser_re", extraction=output, multi_source_output=output,
+            compact_model_output={"engine":"ser_re", "entity_count":len(result.debug.get("entities", [])),
+                                  "person_candidate_count":len(result.output.applicants)},
+            catalog_mapped_output=result.output.model_dump(mode="json"), catalog_mapping=result.catalog_report,
+            passport_results=ocr_result.passport_results, pages=ocr_result.pages, engine_debug=result.debug,
+            reconstructed_text=ocr_result.reconstructed_text if self.settings.production_include_reconstructed_text else None,
+            warnings=list(dict.fromkeys([*ocr_result.warnings, *result.warnings])),
+            timings=ProductionTiming(
+                render_ms=ocr_result.timings.render_ms, orientation_ms=ocr_result.timings.orientation_ms,
+                classification_ms=ocr_result.timings.classification_ms, ocr_ms=ocr_result.timings.ocr_ms,
+                reconstruction_ms=ocr_result.timings.reconstruction_ms, passport_mrz_ms=ocr_result.timings.passport_mrz_ms,
+                passport_mrz_status=ocr_result.timings.passport_mrz_status,
+                extraction_ms=(time.perf_counter()-started)*1000, total_ms=(time.perf_counter()-total_started)*1000,
+                **result.timings, json_build_ms=json_ms))
+        LOGGER.info("Extraction KIE completed request_id=%s filename=%r persons=%d ser_ms=%.1f re_ms=%.1f total_ms=%.1f",
+                    request_id, filename, len(output.applicants), response.timings.ser_ms,
+                    response.timings.re_ms, response.timings.total_ms)
+        return response
+
     def initialize(self) -> None:
         if not self.settings.production_extraction_enabled or self._ready:
             return
         self._loading = True
         try:
+            if self.settings.cpu_extraction_engine == "ser_re":
+                from app.services.cpu_kie import CpuKieRuntime
+                self._kie = CpuKieRuntime(self.settings)
+                self._http_client = httpx.Client(timeout=self.settings.production_ocr_service_timeout_seconds)
+                self._models = [ProductionModelStatus(name=name, loaded=True, device="cpu", model=str(path),
+                    message="Experimental SER/RE checkpoint; provisional associations.") for name,path in
+                    [("ser", self._kie.model_dir), ("re", self._kie.re_dir)]]
+                if self.settings.production_warmup_models:
+                    self._kie.warmup()
+                self._ready = True
+                self._error = None
+                LOGGER.info("CPU extraction engine ready engine=ser_re")
+                return
             if self.settings.cpu_llama_server_url:
                 self._student = LlamaServerStudentRuntime(self.settings)
                 student_msg = f"Local CPU llama-server ({self.settings.cpu_llama_server_url}); no GPU runtime."

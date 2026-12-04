@@ -54,7 +54,7 @@ def asset_report(settings: Settings, group: str = "all") -> list[dict[str, Any]]
         check("mrz_detector", settings.passport_mrz_detector_model_resolved_path)
         paddle("mrz_recognition", settings.passport_mrz_ocr_model_resolved_path)
         check("mrz_dictionary", settings.passport_mrz_ocr_dict_resolved_path)
-    if group in {"all", "student"}:
+    if group in {"all", "student", "extraction"} and settings.cpu_extraction_engine == "llm":
         directory = settings.production_student_model_path
         for name in ("config.json", "tokenizer_config.json", "tokenizer.json"):
             check(f"student.{name}", directory / name)
@@ -86,7 +86,16 @@ def asset_report(settings: Settings, group: str = "all") -> list[dict[str, Any]]
                     checks.append({"name": "student.index", "path": str(index), "ok": False, "error": str(exc)})
             else:
                 check("student.weights", directory / "model.safetensors")
-    if group in {"all", "student"}:
+    if group in {"all", "student", "extraction"} and settings.cpu_extraction_engine == "ser_re":
+        ser = settings.resolve_project_path(settings.cpu_ser_model_dir)
+        re = settings.resolve_project_path(settings.cpu_re_model_dir)
+        for name in ("config.json", "tokenizer_config.json", "tokenizer.json", "model.safetensors"):
+            check(f"ser.{name}", ser / name)
+        processor = ser / "processor_config.json"
+        check("ser.processor", processor if processor.is_file() else ser / "preprocessor_config.json")
+        check("re.weights", re / "model.pt")
+        check("re.config", re / "config.json")
+    if group in {"all", "student", "extraction"}:
         check("catalog", settings.resolve_project_path(settings.production_catalog_path))
     return checks
 

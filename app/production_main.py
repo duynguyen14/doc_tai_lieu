@@ -32,7 +32,7 @@ def create_production_app(settings: Settings | None = None) -> FastAPI:
                 try:
                     service.initialize()
                 except Exception:
-                    LOGGER.exception("CPU student model preload failed")
+                    LOGGER.exception("CPU extraction model preload failed engine=%s", settings.cpu_extraction_engine)
                     raise
             yield
         finally:

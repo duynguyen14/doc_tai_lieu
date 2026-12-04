@@ -45,6 +45,11 @@ class ProductionTiming(BaseModel):
     passport_mrz_status: str = "NOT_REQUESTED"
     extraction_ms: float = Field(ge=0.0)
     total_ms: float = Field(ge=0.0)
+    ser_ms: float = Field(default=0., ge=0.)
+    person_candidates_ms: float = Field(default=0., ge=0.)
+    re_ms: float = Field(default=0., ge=0.)
+    mapping_ms: float = Field(default=0., ge=0.)
+    json_build_ms: float = Field(default=0., ge=0.)
 
 
 class ProductionOcrTiming(BaseModel):
@@ -107,6 +112,24 @@ class PassportMrzReadinessResponse(BaseModel):
     error: str | None = None
 
 
+class KieOcrToken(BaseModel):
+    id: str
+    order: int
+    text: str
+    bbox: tuple[int, int, int, int]
+    confidence: float = Field(ge=0., le=1.)
+
+
+class KieOcrPage(BaseModel):
+    page_number: int = Field(ge=1)
+    page_type: str
+    width: int = Field(gt=0)
+    height: int = Field(gt=0)
+    image_base64: str
+    image_sha256: str
+    tokens: list[KieOcrToken]
+
+
 class ProductionOcrResponse(BaseModel):
     filename: str
     sha256: str
@@ -116,6 +139,7 @@ class ProductionOcrResponse(BaseModel):
     pages: list[ProductionPageResult]
     timings: ProductionOcrTiming
     warnings: list[str] = Field(default_factory=list)
+    kie_pages: list[KieOcrPage] = Field(default_factory=list)
 
 
 class ProductionPageClassScore(BaseModel):
@@ -207,7 +231,7 @@ class ProductionExtractionResponse(BaseModel):
     filename: str
     sha256: str
     page_count: int = Field(ge=1)
-    extraction: CompactDocumentExtraction
+    extraction: CompactDocumentExtraction | MultiValueBusinessOutput
     compact_model_output: dict[str, Any]
     catalog_mapped_output: dict[str, Any] | None = None
     catalog_mapping: ProductionCatalogMappingReport | None = None
@@ -217,4 +241,6 @@ class ProductionExtractionResponse(BaseModel):
     pages: list[ProductionPageResult]
     timings: ProductionTiming
     warnings: list[str] = Field(default_factory=list)
+    engine: str = "llm"
+    engine_debug: dict[str, Any] | None = None
 

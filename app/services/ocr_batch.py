@@ -22,6 +22,8 @@ class InMemoryBatchOcrResult:
     tokens_by_page: list[list[OcrTokenPrediction]]
     processing_time_ms_by_page: list[float]
     inference_time_ms: float
+    images_by_page: list[bytes] | None = None
+    image_sizes_by_page: list[tuple[int, int]] | None = None
 
 
 def recognize_pages_in_memory(
@@ -29,6 +31,7 @@ def recognize_pages_in_memory(
     *,
     settings: Settings,
     ocr: PaddleOcrEngine,
+    capture_images: bool = False,
 ) -> InMemoryBatchOcrResult:
     """Prepare and recognize multiple pages without writing temporary images.
 
@@ -92,7 +95,16 @@ def recognize_pages_in_memory(
             tokens_by_page=tokens_by_page,
             processing_time_ms_by_page=processing_times_ms,
             inference_time_ms=inference_time_ms,
+            images_by_page=[_png(item.image) for item in prepared] if capture_images else None,
+            image_sizes_by_page=[item.image.size for item in prepared] if capture_images else None,
         )
     finally:
         for item in prepared:
             item.image.close()
+
+
+def _png(image):
+    from io import BytesIO
+    stream = BytesIO()
+    image.save(stream, format="PNG")
+    return stream.getvalue()

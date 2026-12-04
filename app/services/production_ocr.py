@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import logging
 import tempfile
 import threading
@@ -15,6 +16,8 @@ import httpx
 from app.core.config import DevicePreference, Settings
 from app.domain.types import RenderedPage
 from app.schemas.production_extraction import (
+    KieOcrPage,
+    KieOcrToken,
     PassportMrzBatchRequest,
     PassportMrzBatchResponse,
     PassportMrzPageInput,
@@ -334,6 +337,7 @@ class ProductionOcrService:
         pdf_path: Path,
         filename: str,
         sha256: str,
+        include_kie_inputs: bool = False,
     ) -> ProductionOcrResponse:
         if not self._ready:
             raise ProductionExtractionError(
@@ -353,6 +357,7 @@ class ProductionOcrService:
                 pdf_path=pdf_path,
                 filename=filename,
                 sha256=sha256,
+                **({"include_kie_inputs": True} if include_kie_inputs else {}),
             )
             LOGGER.info(
                 "OCR pipeline completed filename=%r pages=%d render_ms=%.1f "
@@ -503,6 +508,7 @@ class ProductionOcrService:
         pdf_path: Path,
         filename: str,
         sha256: str,
+        include_kie_inputs: bool = False,
     ) -> ProductionOcrResponse:
         assert self._classifier is not None
         assert self._orientation is not None
@@ -515,6 +521,7 @@ class ProductionOcrService:
         reconstructed_text = ""
         reconstruction_ms = 0.0
         page_results: list[ProductionPageResult] = []
+        kie_pages: list[KieOcrPage] = []
 
         two_pass = bool(self.settings.cpu_two_pass_render_enabled)
         render_started = time.perf_counter()
@@ -671,6 +678,7 @@ class ProductionOcrService:
                     [row[0] for row in target_rows],
                     settings=self.settings,
                     ocr=self._ocr,
+                    **({"capture_images": True} if include_kie_inputs else {}),
                 )
                 LOGGER.info(
                     "OCR stage in-memory batch filename=%r pages=%d inference_ms=%.1f",
@@ -693,14 +701,27 @@ class ProductionOcrService:
                 tokens: list[OcrTokenPrediction] = []
                 page_ocr_ms = 0.0
                 if use_ocr:
+                    captured = {}
                     if batch_result is not None:
                         batch_index = batch_index_by_page[page.page_number]
                         tokens = batch_result.tokens_by_page[batch_index]
                         page_ocr_ms = batch_result.processing_time_ms_by_page[batch_index]
+                        if include_kie_inputs:
+                            captured = {"bytes": batch_result.images_by_page[batch_index],
+                                        "size": batch_result.image_sizes_by_page[batch_index]}
                     else:
                         page_ocr_started = time.perf_counter()
-                        tokens = self._recognize_page(page)
+                        tokens = self._recognize_page(page, capture=captured) if include_kie_inputs else self._recognize_page(page)
                         page_ocr_ms = (time.perf_counter() - page_ocr_started) * 1000
+                    if include_kie_inputs:
+                        raw = captured["bytes"]
+                        width, height = captured["size"]
+                        kie_pages.append(KieOcrPage(
+                            page_number=page.page_number, page_type=page_type, width=width, height=height,
+                            image_base64=base64.b64encode(raw).decode("ascii"),
+                            image_sha256=hashlib.sha256(raw).hexdigest(),
+                            tokens=[KieOcrToken(id=f"p{page.page_number}_{t.token_id}", order=t.token_index,
+                                               text=t.text, bbox=t.bbox, confidence=t.confidence) for t in tokens]))
                     ocr_pages.append(
                         _OcrPage(prepared=page, page_type=page_type, tokens=tokens)
                     )
@@ -859,6 +880,7 @@ class ProductionOcrService:
                 total_ms=round(total_ms, 3),
             ),
             warnings=list(dict.fromkeys(warnings)),
+            kie_pages=kie_pages,
         )
 
     def _orient_pages(
@@ -957,7 +979,7 @@ class ProductionOcrService:
             )
         return output
 
-    def _recognize_page(self, page: _PreparedPage) -> list[OcrTokenPrediction]:
+    def _recognize_page(self, page: _PreparedPage, *, capture: dict | None = None) -> list[OcrTokenPrediction]:
         from app.models.ocr_preprocessing import (
             ocr_quality_score,
             prepare_ocr_image,
@@ -1015,5 +1037,10 @@ class ProductionOcrService:
                     version=self.settings.ocr_refinement_version,
                 )
                 tokens = refinement.tokens
-        selected.image.close()
+        try:
+            if capture is not None:
+                from app.models.ocr_preprocessing import png_bytes
+                capture.update({"bytes": png_bytes(selected.image), "size": selected.image.size})
+        finally:
+            selected.image.close()
         return tokens

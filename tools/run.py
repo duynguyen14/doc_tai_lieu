@@ -37,6 +37,11 @@ def wait_ready(url: str | None, process: subprocess.Popen, timeout: int, headers
     raise TimeoutError(f"Startup exceeded {timeout}s: {url}")
 
 
+def should_launch_llama(settings: Settings) -> bool:
+    return bool(settings.cpu_extraction_engine == "llm" and settings.cpu_llama_server_url
+                and settings.cpu_llama_server_bin and settings.cpu_llama_gguf_path)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ocr-python", default=sys.executable)
@@ -48,11 +53,7 @@ def main() -> None:
     ports = [settings.cpu_api_port, settings.cpu_ocr_port]
     if settings.production_passport_service_enabled:
         ports.append(settings.cpu_mrz_port)
-    launch_llama = bool(
-        settings.cpu_llama_server_url
-        and settings.cpu_llama_server_bin
-        and settings.cpu_llama_gguf_path
-    )
+    launch_llama = should_launch_llama(settings)
     if launch_llama:
         ports.append(settings.cpu_llama_port)
     if len(ports) != len(set(ports)):
@@ -63,8 +64,8 @@ def main() -> None:
     env = os.environ.copy()
     env.update({
         "CUDA_VISIBLE_DEVICES": "", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1",
-        "OMP_NUM_THREADS": str(settings.cpu_student_threads),
-        "MKL_NUM_THREADS": str(settings.cpu_student_threads), "OPENBLAS_NUM_THREADS": "2",
+        "OMP_NUM_THREADS": str(settings.cpu_kie_threads if settings.cpu_extraction_engine == "ser_re" else settings.cpu_student_threads),
+        "MKL_NUM_THREADS": str(settings.cpu_kie_threads if settings.cpu_extraction_engine == "ser_re" else settings.cpu_student_threads), "OPENBLAS_NUM_THREADS": "2",
         "CPU_ONNX_THREADS": "2", "PYTHONUNBUFFERED": "1",
     })
     log_dir = PROJECT_ROOT / "logs"

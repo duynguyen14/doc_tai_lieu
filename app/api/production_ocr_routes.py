@@ -96,6 +96,7 @@ def preview_page_classifications(
 def reconstruct_document_text(
     request: Request,
     file: Annotated[UploadFile, File(description="Scanned PDF document")],
+    include_kie_inputs: bool = False,
 ) -> ProductionOcrResponse:
     service = _service(request)
     readiness = service.readiness()
@@ -143,6 +144,7 @@ def reconstruct_document_text(
                 pdf_path=pdf_path,
                 filename=filename,
                 sha256=digest.hexdigest(),
+                **({"include_kie_inputs": True} if include_kie_inputs else {}),
             )
     except DocumentValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc

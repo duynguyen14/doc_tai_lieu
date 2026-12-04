@@ -125,6 +125,13 @@ class Settings(BaseSettings):
     passport_mrz_ocr_device: Literal[DevicePreference.CPU] = DevicePreference.CPU
     cpu_student_threads: int = Field(default=4, ge=1, le=128)
     cpu_student_interop_threads: int = Field(default=1, ge=1, le=16)
+    cpu_extraction_engine: Literal["llm", "ser_re"] = "llm"
+    cpu_ser_model_dir: Path = Path("models/kie/ser")
+    cpu_re_model_dir: Path = Path("models/kie/re")
+    cpu_kie_threads: int = Field(default=4, ge=1, le=128)
+    cpu_kie_entity_min_confidence: float = Field(default=0.5, ge=0., le=1.)
+    cpu_kie_max_person_candidates: int = Field(default=64, ge=1, le=256)
+    cpu_kie_max_relation_candidates: int = Field(default=20000, ge=1, le=100000)
     cpu_ocr_engine: Literal["paddle", "onnxruntime", "openvino"] = "paddle"
     cpu_ocr_detector_threads: int = Field(default=16, ge=1, le=128)
     cpu_ocr_recognizer_threads: int = Field(default=4, ge=1, le=128)
