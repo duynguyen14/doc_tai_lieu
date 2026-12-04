@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+import socket
 import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -30,7 +31,19 @@ from app.services.exceptions import ProductionExtractionError
 from app.services.kie_output import build_output, date_candidates, person_candidates
 from app.services.production_extraction import ProductionExtractionService
 from app.services.multi_source_aggregation import build_multi_source_output
-from tools.run import should_launch_llama
+from tools.run import should_launch_llama, check_ports
+
+
+def test_port_preflight_rejects_an_active_listener():
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1",0));listener.listen()
+        with pytest.raises(OSError):check_ports([listener.getsockname()[1]])
+
+
+def test_port_preflight_accepts_an_unused_port():
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1",0));port=listener.getsockname()[1]
+    check_ports([port])
 
 
 def entity(eid, label, value, token=None):

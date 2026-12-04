@@ -42,6 +42,18 @@ def should_launch_llama(settings: Settings) -> bool:
                 and settings.cpu_llama_server_bin and settings.cpu_llama_gguf_path)
 
 
+def check_ports(ports: list[int]) -> None:
+    for port in ports:
+        with socket.socket() as listener:
+            if sys.platform == "win32":
+                # SO_REUSEADDR on Windows can steal an active listener. Keep
+                # exclusive ownership there; Linux reuse only admits TIME_WAIT.
+                listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            else:
+                listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            listener.bind(("127.0.0.1", port))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ocr-python", default=sys.executable)
@@ -58,9 +70,7 @@ def main() -> None:
         ports.append(settings.cpu_llama_port)
     if len(ports) != len(set(ports)):
         raise RuntimeError("CPU service ports must differ.")
-    for port in ports:
-        with socket.socket() as listener:
-            listener.bind(("127.0.0.1", port))
+    check_ports(ports)
     env = os.environ.copy()
     env.update({
         "CUDA_VISIBLE_DEVICES": "", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1",
