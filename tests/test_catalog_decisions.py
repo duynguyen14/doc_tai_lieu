@@ -54,3 +54,11 @@ def test_case_sensitive_codes_are_not_fuzzed_into_localized_aliases():
     mapper = BusinessCatalogMapper.from_path(Path("config/business_catalog.v1.json"))
     assert mapper.map_value("nationality", "NGA") == ("NGA", "EXACT")
     assert mapper.map_value("nationality", "Nga") == ("RUS", "ALIAS")
+
+
+def test_observed_official_passport_phrase_and_ambiguous_uk_codes():
+    mapper = BusinessCatalogMapper.from_path(Path("config/business_catalog.v1.json"))
+    assert mapper.map_value("passport_type", "Hộ chiếu Công vụ") == ("O", "ALIAS")
+    # Multiple business codes carry the UK label; do not select one by spelling.
+    assert mapper.map_value("nationality", "UK") == (None, "UNMAPPED")
+    assert mapper.map_value("nationality", "Anh") == (None, "UNMAPPED")

@@ -1,5 +1,5 @@
 {
-  "version": "business-catalog-v4",
+  "version": "business-catalog-v4.1",
   "catalogs": {
     "gender": {
       "on_unmapped": "null",
@@ -74,7 +74,8 @@
             "O",
             "Officiel",
             "Passeport officiel",
-            "Official passport"
+            "Official passport",
+            "Hộ chiếu Công vụ"
           ]
         },
         {
