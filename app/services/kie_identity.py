@@ -187,6 +187,28 @@ def resolve_identities(record, grids=None):
             return None
         key = next(iter(passports), None)
         person = passport_people.get(key) if key else None
+        # Two detected table regions may cover the very same physical record.
+        # Shared source anchors are stronger than another layout hypothesis;
+        # matching text alone (including a repeated birth date) is insufficient.
+        source_ids = {e["entity_id"] for e in anchors}
+        same_source = [p for p in result.people if source_ids.intersection(p["anchor_entity_ids"])]
+        if len(same_source) > 1 or (
+            person is not None and same_source and same_source[0] is not person
+        ):
+            result.unresolved.append({"reason": "CONFLICTING_SOURCE_IDENTITIES", **evidence})
+            return None
+        if same_source:
+            person = same_source[0]
+        if person is not None and key:
+            by_id = {e["entity_id"]: e for e in record["annotation"]["entities"]}
+            existing_keys = {
+                identity_key(literal(by_id[eid]))
+                for eid in person["anchor_entity_ids"]
+                if by_id[eid]["labels"] == ["PASSPORT_NUMBER"]
+            }
+            if existing_keys and key not in existing_keys:
+                result.unresolved.append({"reason": "CONFLICTING_PASSPORT_IDENTITIES", **evidence})
+                return None
         if person is None:
             person = {
                 "subject_id": f"person_{len(result.people) + 1}",
@@ -196,8 +218,8 @@ def resolve_identities(record, grids=None):
                 "identity_evidence": [],
             }
             result.people.append(person)
-            if key:
-                passport_people[key] = person
+        if key:
+            passport_people[key] = person
         for e in anchors:
             if e["entity_id"] not in person["anchor_entity_ids"]:
                 person["anchor_entity_ids"].append(e["entity_id"])

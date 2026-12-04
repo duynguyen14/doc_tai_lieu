@@ -135,3 +135,21 @@ def test_competing_re_links_are_unresolved_even_if_both_scores_are_high():
     constrain_relations(links, x)
     assert all(r["decision"] == "UNRESOLVED" for r in links)
     assert x.unresolved[0]["reason"] == "COMPETING_PERSON_OWNERS"
+
+
+def test_overlapping_table_regions_do_not_duplicate_the_same_physical_records():
+    r = make_record(
+        [
+            ("FULL_NAME", "FIRST PERSON", [10, 20, 150, 40]),
+            ("DATE_OF_BIRTH", "2001-01-01", [210, 25, 350, 45]),
+            ("PASSPORT_NUMBER", "P100", [410, 25, 550, 45]),
+            ("FULL_NAME", "SECOND PERSON", [10, 120, 150, 140]),
+            ("DATE_OF_BIRTH", "2002-01-01", [210, 125, 350, 145]),
+            ("PASSPORT_NUMBER", "P200", [410, 125, 550, 145]),
+        ]
+    )
+    partial = {"x": [0, 200, 400], "y": [0, 100, 200, 300], "method": "RULED_GRID"}
+    x = resolve_identities(r, {"p": [partial, *grid()["p"]]})
+    assert len(x.people) == 2
+    assert x.owners["e0"] == x.owners["e1"] == x.owners["e2"]
+    assert x.owners["e3"] == x.owners["e4"] == x.owners["e5"]
