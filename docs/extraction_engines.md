@@ -89,7 +89,16 @@ chiếu, quốc gia hay số người của một hồ sơ cụ thể.
 Hộ chiếu bằng nhau liên kết các bản ghi có nguồn; tên trùng nhưng hộ chiếu khác
 không bị gộp. Record không có passport có thể được hỗ trợ bằng cặp tên/ngày sinh;
 không tự ghép các record thiếu passport chỉ bằng tên. Chưa đủ bằng chứng thì giữ
-unresolved. Cấu trúc suy ra từ bbox vẫn là giả thuyết, cần kiểm trên nguồn.
+unresolved. Record tên/ngày sinh trùng hoàn toàn trên các trang khác nhau có thể
+hợp nhất nếu ngày không mơ hồ và không xung đột hộ chiếu. Hai hàng cùng trang
+không bị gộp chỉ vì trùng tên/ngày sinh. Cấu trúc suy ra từ bbox vẫn là giả
+thuyết, cần kiểm trên nguồn.
+
+Khi không có record từ cấu trúc, v2 có thể xét cặp hộ chiếu/ngày sinh với tên
+bằng chính RE v2. Chỉ một cách hiểu tên duy nhất vượt ngưỡng mới tạo record;
+nhiều tên cùng được nhận thì giữ unresolved, không chọn điểm cao nhất. Tên đứng
+riêng không có hộ chiếu/ngày sinh vẫn chưa đủ bằng chứng. Với record đã được hỗ
+trợ bởi tên/ngày sinh, RE có thể nối hộ chiếu ở xa; cạnh cạnh tranh vẫn bị chặn.
 
 RE chỉ chấm các cặp phù hợp với quyền sở hữu theo hàng/ô. Anchor của record giữ
 bằng chứng trực tiếp. Nếu một mention ngoài record được RE nối vào nhiều người,
@@ -112,7 +121,7 @@ nguyên quy tắc merge trước đó.
 
 Debug có `engine`, `engine_debug` (entity, người/anchor, quan hệ, điểm và ngưỡng),
 cùng timing `ser_ms`, `person_candidates_ms`, `re_ms`, `mapping_ms`,
-`json_build_ms`. Không trả ảnh base64 nội bộ ra hai API client. SER/RE không
+`identity_re_ms`, `json_build_ms`. Không trả ảnh base64 nội bộ ra hai API client. SER/RE không
 sinh token như LLM. `extraction` ở debug SER/RE giữ mảng ứng viên; debug LLM giữ
 object compact cũ. API extract giữ cùng schema mảng ở cả hai engine.
 

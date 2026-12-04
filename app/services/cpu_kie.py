@@ -14,7 +14,7 @@ from app.services.exceptions import ProductionExtractionError
 from app.services.kie_features import relation_features
 from app.services.kie_identity import constrain_relations, resolve_identities, ruled_tables
 from app.services.kie_output import FIELD_LABELS, build_output
-from app.services.kie_relation import RelationRuntime
+from app.services.kie_relation import RelationRuntime, discover_identity_records
 
 
 @dataclass
@@ -287,7 +287,16 @@ class CpuKieRuntime:
             "identity_status": "CONFIRMED",
         }
         record["annotation"]["subjects"] = [case, *people]
-        person_ms = (time.perf_counter() - start) * 1000
+        identity_started = time.perf_counter()
+        identity_relations = discover_identity_records(
+            record, resolution, self.re, self.settings.cpu_kie_max_relation_candidates
+        )
+        identity_re_ms = (time.perf_counter() - identity_started) * 1000
+        people = resolution.people
+        if len(people) > self.settings.cpu_kie_max_person_candidates:
+            raise ProductionExtractionError("Too many semantic identity proposals.")
+        record["annotation"]["subjects"] = [case, *people]
+        person_ms = max(0.0, (time.perf_counter() - start) * 1000 - identity_re_ms)
         start = time.perf_counter()
         relations = []
         features = []
@@ -305,14 +314,26 @@ class CpuKieRuntime:
                         owners = resolution.owners.get(eid)
                         if owners and subject["subject_id"] not in owners:
                             continue
-                        if label in {"FULL_NAME", "PASSPORT_NUMBER"} and not owners:
+                        if label == "FULL_NAME" and not owners:
                             continue
+                        if label == "PASSPORT_NUMBER" and not owners:
+                            existing_passports = [
+                                e
+                                for e in record["annotation"]["entities"]
+                                if e["entity_id"] in subject["anchor_entity_ids"]
+                                and e["labels"] == ["PASSPORT_NUMBER"]
+                            ]
+                            if existing_passports:
+                                continue
                     rel = {
                         "subject_id": subject["subject_id"],
                         "entity_id": entity["entity_id"],
                         "field_key": field,
                     }
-                    if len(relations) >= self.settings.cpu_kie_max_relation_candidates:
+                    if (
+                        len(relations) + len(identity_relations)
+                        >= self.settings.cpu_kie_max_relation_candidates
+                    ):
                         raise ProductionExtractionError(
                             "Too many RE candidates; no relations were silently discarded."
                         )
@@ -326,7 +347,13 @@ class CpuKieRuntime:
             rel.update(
                 score=score,
                 decision="LINK" if is_anchor or score >= self.re.threshold else "NO_LINK",
-                evidence="SOURCE_IDENTITY_RECORD" if is_anchor else "RE_MODEL",
+                evidence=(
+                    "MODEL_IDENTITY_PAIR"
+                    if subjects[rel["subject_id"]].get("identity_status") == "MODEL_SUPPORTED"
+                    else "SOURCE_IDENTITY_RECORD"
+                )
+                if is_anchor
+                else "RE_MODEL",
             )
         constrain_relations(relations, resolution)
         re_ms = (time.perf_counter() - start) * 1000
@@ -353,6 +380,7 @@ class CpuKieRuntime:
                 "ser_ms": ser_ms,
                 "person_candidates_ms": person_ms,
                 "re_ms": re_ms,
+                "identity_re_ms": identity_re_ms,
                 "mapping_ms": mapping_ms,
             },
             {
@@ -368,6 +396,7 @@ class CpuKieRuntime:
                 "unresolved": resolution.unresolved,
                 "suppressed_identity_mentions": sorted(resolution.suppressed),
                 "relations": relations,
+                "identity_relations": identity_relations,
                 "relation_threshold": self.config["threshold"],
                 "request_type_supported": False,
             },

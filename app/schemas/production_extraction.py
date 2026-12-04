@@ -48,6 +48,7 @@ class ProductionTiming(BaseModel):
     ser_ms: float = Field(default=0., ge=0.)
     person_candidates_ms: float = Field(default=0., ge=0.)
     re_ms: float = Field(default=0., ge=0.)
+    identity_re_ms: float = Field(default=0., ge=0.)
     mapping_ms: float = Field(default=0., ge=0.)
     json_build_ms: float = Field(default=0., ge=0.)
 

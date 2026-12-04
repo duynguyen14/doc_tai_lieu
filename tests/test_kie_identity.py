@@ -1,6 +1,7 @@
 """Identity/ownership invariants. These small unit fixtures are not training documents."""
 
 from app.services.kie_identity import constrain_relations, resolve_identities
+from app.services.kie_relation import discover_identity_records
 
 
 def make_record(rows):
@@ -153,3 +154,58 @@ def test_overlapping_table_regions_do_not_duplicate_the_same_physical_records():
     assert len(x.people) == 2
     assert x.owners["e0"] == x.owners["e1"] == x.owners["e2"]
     assert x.owners["e3"] == x.owners["e4"] == x.owners["e5"]
+
+
+def test_semantic_identity_requires_unique_name_not_highest_probability():
+    r = make_record(
+        [
+            ("FULL_NAME", "ALPHA PERSON", [10, 20, 150, 40]),
+            ("FULL_NAME", "BETA PERSON", [10, 80, 150, 100]),
+            ("PASSPORT_NUMBER", "P100", [410, 200, 550, 220]),
+        ]
+    )
+    r["annotation"]["subjects"] = []
+    x = resolve_identities(r)
+
+    class Model:
+        architecture = "transformer_layout_re_v2"
+        threshold = 0.96
+
+        def predict(self, record, relations, features):
+            return [0.999, 0.98]
+
+    discover_identity_records(r, x, Model(), 100)
+    assert x.people == []
+
+    class Unique(Model):
+        def predict(self, record, relations, features):
+            return [0.999, 0.10]
+
+    discover_identity_records(r, x, Unique(), 100)
+    assert len(x.people) == 1 and set(x.people[0]["anchor_entity_ids"]) == {"e0", "e2"}
+
+
+def test_repeated_name_birth_records_on_different_pages_are_one_identity():
+    rows = [
+        ("FULL_NAME", "SAME PERSON", [10, 20, 150, 40]),
+        ("DATE_OF_BIRTH", "2000-01-25", [410, 25, 550, 45]),
+    ]
+    r = make_record(rows)
+    other = make_record(rows)
+    page = other["input"]["pages"][0]
+    page["page_id"] = "q"
+    page["case_page_order"] = 2
+    for t in page["tokens"]:
+        t["ocr_review_token_id"] = "q_" + t["ocr_review_token_id"]
+    for e in other["annotation"]["entities"]:
+        e["entity_id"] = "q_" + e["entity_id"]
+        for span in e["ocr_spans"]:
+            span["page_id"] = "q"
+            span["ocr_review_token_id"] = "q_" + span["ocr_review_token_id"]
+    r["input"]["pages"].append(page)
+    r["annotation"]["entities"].extend(other["annotation"]["entities"])
+    x = resolve_identities(r, {"p": grid()["p"], "q": grid()["p"]})
+    assert len(x.people) == 1
+    assert any(
+        i["method"] == "EXACT_NAME_BIRTH_ACROSS_PAGES" for i in x.people[0]["identity_evidence"]
+    )

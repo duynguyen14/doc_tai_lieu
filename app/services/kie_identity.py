@@ -174,6 +174,77 @@ def _inferred_grid(record, page, entities):
     return []
 
 
+def _merge_repeated_records(record, resolution):
+    """Merge exact name + unambiguous birth evidence across different pages only.
+
+    Different passports or two rows on the same page block this inference.
+    No fuzzy name matching and no model confidence winner is involved.
+    """
+    from app.services.kie_output import date_candidates
+
+    by_id = {e["entity_id"]: e for e in record["annotation"]["entities"]}
+    buckets = defaultdict(list)
+    for person in resolution.people:
+        names = {
+            identity_key(literal(by_id[eid]))
+            for eid in person["anchor_entity_ids"]
+            if by_id[eid]["labels"] == ["FULL_NAME"]
+        }
+        births = set()
+        for eid in person["anchor_entity_ids"]:
+            if by_id[eid]["labels"] == ["DATE_OF_BIRTH"]:
+                values = date_candidates(literal(by_id[eid]))
+                if len(values) == 1:
+                    births.add(values[0])
+        if len(births) == 1:
+            for name in names:
+                buckets[name, next(iter(births))].append(person)
+    removed = set()
+    for group in buckets.values():
+        group = [p for p in group if p["subject_id"] not in removed]
+        if len(group) < 2:
+            continue
+        page_sets = [
+            {
+                span["page_id"]
+                for eid in person["anchor_entity_ids"]
+                for span in by_id[eid]["ocr_spans"]
+            }
+            for person in group
+        ]
+        all_pages = set()
+        overlap = False
+        for pages in page_sets:
+            if all_pages & pages:
+                overlap = True
+            all_pages.update(pages)
+        passport_keys = {
+            identity_key(literal(by_id[eid]))
+            for person in group
+            for eid in person["anchor_entity_ids"]
+            if by_id[eid]["labels"] == ["PASSPORT_NUMBER"]
+        }
+        if overlap or len(passport_keys) > 1:
+            continue
+        a = group[0]
+        for b in group[1:]:
+            old, new = b["subject_id"], a["subject_id"]
+            a["anchor_entity_ids"].extend(
+                eid for eid in b["anchor_entity_ids"] if eid not in a["anchor_entity_ids"]
+            )
+            a["identity_evidence"].extend(b["identity_evidence"])
+            a["identity_evidence"].append({"method": "EXACT_NAME_BIRTH_ACROSS_PAGES"})
+            for owners in resolution.owners.values():
+                if old in owners:
+                    owners.remove(old)
+                    owners.add(new)
+            for item in resolution.records:
+                if item["subject_id"] == old:
+                    item["subject_id"] = new
+            removed.add(old)
+    resolution.people[:] = [p for p in resolution.people if p["subject_id"] not in removed]
+
+
 def resolve_identities(record, grids=None):
     result = IdentityResolution()
     entities = list(record["annotation"]["entities"])
@@ -372,6 +443,7 @@ def resolve_identities(record, grids=None):
             if not competing:
                 add_person([names[0], birth], {"page_id": b[0], "method": "LOCAL_NAME_BIRTH_PAIR"})
 
+    _merge_repeated_records(record, result)
     by_id = {e["entity_id"]: e for e in record["annotation"]["entities"]}
     known_names = defaultdict(set)
     for person in result.people:
