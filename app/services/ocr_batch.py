@@ -97,7 +97,7 @@ def recognize_pages_in_memory(
             tokens_by_page=tokens_by_page,
             processing_time_ms_by_page=processing_times_ms,
             inference_time_ms=inference_time_ms,
-            images_by_page=[_png(item.image) for item in prepared] if capture_images else None,
+            images_by_page=[_encode_kie_image(item.image) for item in prepared] if capture_images else None,
             image_sizes_by_page=[item.image.size for item in prepared] if capture_images else None,
             crop_boxes_by_page=[getattr(item, "crop_box", None) for item in prepared] if capture_images else None,
             scales_by_page=[float(getattr(item, "scale", 1.0)) for item in prepared] if capture_images else None,
@@ -107,8 +107,9 @@ def recognize_pages_in_memory(
             item.image.close()
 
 
-def _png(image):
+def _encode_kie_image(image):
     from io import BytesIO
     stream = BytesIO()
-    image.save(stream, format="PNG")
+    rgb = image if image.mode == "RGB" else image.convert("RGB")
+    rgb.save(stream, format="JPEG", quality=92)
     return stream.getvalue()

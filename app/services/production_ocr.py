@@ -1073,9 +1073,9 @@ class ProductionOcrService:
                 tokens = refinement.tokens
         try:
             if capture is not None:
-                from app.models.ocr_preprocessing import png_bytes
+                from app.services.ocr_batch import _encode_kie_image
                 capture.update({
-                    "bytes": png_bytes(selected.image),
+                    "bytes": _encode_kie_image(selected.image),
                     "size": selected.image.size,
                     "crop_box": getattr(selected, "crop_box", None),
                     "scale": float(getattr(selected, "scale", 1.0)),
