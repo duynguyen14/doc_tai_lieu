@@ -472,11 +472,26 @@ def resolve_identities(record, grids=None):
     return result
 
 
+_EXCLUSIVE_APPLICANT_FIELDS = frozenset(
+    {
+        "applicant.full_name",
+        "applicant.passport_number",
+        "applicant.date_of_birth",
+        "applicant.passport_issue_date",
+        "applicant.passport_expiration",
+    }
+)
+
+
 def constrain_relations(relations, resolution):
-    """Reject competing owners; never pick the highest-scoring person's value."""
+    """Reject competing owners on person-exclusive fields while allowing shared group fields
+    (e.g. visa_type, number_of_entries, entry_date, exit_date, visa collection place)."""
     grouped = defaultdict(list)
     for relation in relations:
-        if relation["decision"] == "LINK" and relation["field_key"].startswith("applicant."):
+        if (
+            relation["decision"] == "LINK"
+            and relation["field_key"] in _EXCLUSIVE_APPLICANT_FIELDS
+        ):
             grouped[relation["entity_id"], relation["field_key"]].append(relation)
     for (eid, field_key), matches in grouped.items():
         if len({r["subject_id"] for r in matches}) > 1:

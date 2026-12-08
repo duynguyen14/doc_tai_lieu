@@ -501,3 +501,26 @@ def test_normalize_full_name_and_merge_passport_into_grounded():
     assert merged_g.applicants[1].full_name[0].page == 4
     assert merged_g.applicants[1].full_name[0].bbox is None
 
+
+def test_constrain_relations_allows_shared_fields_blocks_exclusive():
+    from app.services.kie_identity import IdentityResolution, constrain_relations
+
+    res = IdentityResolution()
+    rels = [
+        # Shared visa_type linked to 2 applicants -> MUST stay LINK
+        {"subject_id": "p1", "entity_id": "e_vt", "field_key": "applicant.visa_type", "decision": "LINK"},
+        {"subject_id": "p2", "entity_id": "e_vt", "field_key": "applicant.visa_type", "decision": "LINK"},
+        # Shared entry_date linked to 2 applicants -> MUST stay LINK
+        {"subject_id": "p1", "entity_id": "e_in", "field_key": "applicant.entry_date", "decision": "LINK"},
+        {"subject_id": "p2", "entity_id": "e_in", "field_key": "applicant.entry_date", "decision": "LINK"},
+        # Exclusive passport_number linked to 2 applicants -> MUST become UNRESOLVED
+        {"subject_id": "p1", "entity_id": "e_pp", "field_key": "applicant.passport_number", "decision": "LINK"},
+        {"subject_id": "p2", "entity_id": "e_pp", "field_key": "applicant.passport_number", "decision": "LINK"},
+    ]
+    constrain_relations(rels, res)
+    assert rels[0]["decision"] == "LINK" and rels[1]["decision"] == "LINK"
+    assert rels[2]["decision"] == "LINK" and rels[3]["decision"] == "LINK"
+    assert rels[4]["decision"] == "UNRESOLVED" and rels[5]["decision"] == "UNRESOLVED"
+    assert len(res.unresolved) == 1 and res.unresolved[0]["entity_id"] == "e_pp"
+
+
