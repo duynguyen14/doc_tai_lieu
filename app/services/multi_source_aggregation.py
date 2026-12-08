@@ -86,7 +86,10 @@ def _find_applicant(
     full_name: str | None,
     birth_date: str | None,
     allow_name_birth_matching: bool = True,
+    single_mrz: bool = False,
 ) -> MultiValueBusinessApplicant | None:
+    from app.services.kie_output import name_token_set
+
     passport_key = _passport_key(passport_number)
     if passport_key:
         matches = [
@@ -116,6 +119,27 @@ def _find_applicant(
         ]
         if len(matches) == 1:
             return matches[0]
+
+    # Order-independent exact name-token matching ONLY for letter applicants lacking passport_number
+    mrz_name_toks = name_token_set(full_name)
+    if len(mrz_name_toks) >= 2:
+        name_matches = [
+            applicant
+            for applicant in applicants
+            if not any(v for v in applicant.passport_number if v)
+            and any(name_token_set(name) == mrz_name_toks for name in applicant.full_name if name)
+        ]
+        if len(name_matches) == 1:
+            return name_matches[0]
+
+    # Single MRZ-seeded applicant fallback (no passport_number and no full_name yet)
+    if (
+        single_mrz
+        and len(applicants) == 1
+        and not any(v for v in applicants[0].passport_number if v)
+        and not any(v for v in applicants[0].full_name if v)
+    ):
+        return applicants[0]
     return None
 
 
@@ -154,9 +178,8 @@ def build_multi_source_output(
                     normalized_names.append(norm)
             app.full_name = normalized_names or [None]
 
-    for result in passport_results:
-        if not result.found:
-            continue
+    valid_mrz = [r for r in passport_results if r.found]
+    for result in valid_mrz:
         fields = result.fields
         full_name = _full_name(fields)
         passport_number = fields.get("document_number")
@@ -167,6 +190,7 @@ def build_multi_source_output(
             full_name=full_name,
             birth_date=birth_date,
             allow_name_birth_matching=allow_name_birth_matching,
+            single_mrz=(len(valid_mrz) == 1),
         )
         if applicant is None:
             applicant = _blank_applicant()

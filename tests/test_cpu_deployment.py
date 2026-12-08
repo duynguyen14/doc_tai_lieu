@@ -524,3 +524,82 @@ def test_constrain_relations_allows_shared_fields_blocks_exclusive():
     assert len(res.unresolved) == 1 and res.unresolved[0]["entity_id"] == "e_pp"
 
 
+def test_mrz_name_token_and_single_seeded_fallback_and_glued_dates():
+    from pathlib import Path
+    from app.schemas.production_extraction import (
+        GroundedBusinessApplicant,
+        GroundedBusinessNote,
+        GroundedBusinessOutput,
+        GroundedFieldValue,
+        MultiValueBusinessApplicant,
+        MultiValueBusinessNote,
+        MultiValueBusinessOutput,
+        PassportMrzPageResult,
+    )
+    from app.services.business_catalog import BusinessCatalogMapper
+    from app.services.kie_output import date_candidates, merge_passport_into_grounded, name_token_set
+    from app.services.multi_source_aggregation import build_multi_source_output
+
+    # Glued OCR dates
+    assert date_candidates("07/11/2026in") == ["07/11/2026"]
+    assert date_candidates("from08/10/2026") == ["08/10/2026"]
+    assert date_candidates("from15 September 2026to") == ["15/09/2026"]
+    assert date_candidates("2026-10-08in") == ["08/10/2026"]
+
+    # Order-independent name token set
+    assert name_token_set("Ms. Karen Diane Muller") == name_token_set("MULLER KAREN DIANE")
+
+    catalog = BusinessCatalogMapper.from_path(
+        Path(__file__).resolve().parents[1] / "config" / "business_catalog.v1.json"
+    )
+    mrz = PassportMrzPageResult(
+        page_number=6,
+        found=True,
+        fields={
+            "surname": "MULLER",
+            "given_names": "KAREN DIANE",
+            "document_number": "M00467828",
+            "birth_date": "1964-09-09",
+            "sex": "F",
+            "nationality": "ZAF",
+            "document_code": "PM",
+            "expiry_date": "2035-01-17",
+        },
+    )
+
+    # Case A: letter has name only (no passport_number) -> merges 1-to-1 by name token set
+    base_name_only = MultiValueBusinessOutput(
+        note=MultiValueBusinessNote(),
+        applicants=[
+            MultiValueBusinessApplicant(
+                full_name=["KAREN DIANE MULLER"],
+                visa_type=["NG4"],
+            )
+        ],
+    )
+    mv_a = build_multi_source_output(
+        {}, [mrz], catalog, base_output=base_name_only, allow_name_birth_matching=False, format_dates_dmy=True
+    )
+    assert len(mv_a.applicants) == 1
+    assert mv_a.applicants[0].passport_number == ["M00467828"]
+    assert mv_a.applicants[0].visa_type == ["NG4"]
+
+    # Case B: single MRZ-seeded applicant (no name, no passport, only shared visa fields from letter)
+    g_seeded = GroundedBusinessOutput(
+        note=GroundedBusinessNote(),
+        applicants=[
+            GroundedBusinessApplicant(
+                visa_type=[GroundedFieldValue(value="NG4", raw_text="NG4", page=4, bbox=[10, 10, 50, 30], page_width=1654, page_height=2339)],
+                exit_date=[GroundedFieldValue(value="07/11/2026", raw_text="07/11/2026in", page=4, bbox=[60, 10, 140, 30], page_width=1654, page_height=2339)],
+            )
+        ],
+    )
+    mg = merge_passport_into_grounded(g_seeded, [mrz], catalog, format_dates_dmy=True)
+    assert len(mg.applicants) == 1
+    assert mg.applicants[0].visa_type[0].value == "NG4" and mg.applicants[0].visa_type[0].page == 4
+    assert mg.applicants[0].exit_date[0].value == "07/11/2026" and mg.applicants[0].exit_date[0].page == 4
+    assert mg.applicants[0].full_name[0].value == "MULLER KAREN DIANE" and mg.applicants[0].full_name[0].page == 6
+    assert mg.applicants[0].passport_number[0].value == "M00467828" and mg.applicants[0].passport_number[0].page == 6
+
+
+

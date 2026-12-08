@@ -120,7 +120,7 @@ def date_candidates(value, *, prefer_dmy: bool = True):
 
     # 2. ISO yyyy-MM-dd (only if not already parsed)
     if not out:
-        for y, m, d in re.findall(r"\b(\d{4})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{1,2})\b", normalized):
+        for y, m, d in re.findall(r"(?<!\d)(\d{4})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{1,2})(?!\d)", normalized):
             add(y, m, d)
 
     # 3. Textual months (English / French / Vietnamese)
@@ -146,13 +146,13 @@ def date_candidates(value, *, prefer_dmy: bool = True):
             )
             for name in names
         }
-        for d, m, y in re.findall(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+)[,\s]+(\d{4})\b", normalized):
+        for d, m, y in re.findall(r"(?<!\d)(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+)[,\s]+(\d{4})(?!\d)", normalized):
             if m in months:
                 add(y, months[m], d)
-        for m, d, y in re.findall(r"\b([a-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?[,\s]+(\d{4})\b", normalized):
+        for m, d, y in re.findall(r"([a-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?[,\s]+(\d{4})(?!\d)", normalized):
             if m in months:
                 add(y, months[m], d)
-        for d, m, y in re.findall(r"(\d{1,2})\s+thang\s+(\d{1,2})\s+nam\s+(\d{4})", normalized):
+        for d, m, y in re.findall(r"(?<!\d)(\d{1,2})\s+thang\s+(\d{1,2})\s+nam\s+(\d{4})(?!\d)", normalized):
             add(y, m, d)
     return out
 
@@ -258,6 +258,23 @@ def _entity_location(record: dict, entity: dict) -> tuple[int | None, list[int] 
             )
             return page_num, orig_bbox, int(orig_w), int(orig_h)
     return page_num, bbox, img.get("width"), img.get("height")
+
+
+_NAME_HONORIFICS = frozenset({"MR", "MRS", "MS", "MISS", "DR", "PROF", "HE", "HON", "ONG", "BA", "CO"})
+
+
+def name_token_set(value: str | None) -> frozenset[str]:
+    norm = normalize_full_name(value)
+    if not norm:
+        return frozenset()
+    ascii_norm = "".join(
+        c for c in unicodedata.normalize("NFKD", norm) if not unicodedata.combining(c)
+    )
+    tokens = [
+        t for t in re.findall(r"[A-Z]+", ascii_norm)
+        if len(t) >= 2 and t not in _NAME_HONORIFICS
+    ]
+    return frozenset(tokens)
 
 
 def normalize_full_name(value: str | None) -> str | None:
@@ -452,9 +469,8 @@ def merge_passport_into_grounded(
             return _pp_key(existing_val) == _pp_key(new_val)
         return existing_val.strip().upper() == new_val.strip().upper()
 
-    for result in passport_results:
-        if not getattr(result, "found", False):
-            continue
+    valid_mrz = [r for r in passport_results if getattr(r, "found", False)]
+    for result in valid_mrz:
         fields = result.fields or {}
         raw_parts = [fields.get("surname"), fields.get("given_names")]
         raw_full_name = " ".join(p.strip() for p in raw_parts if p and p.strip()) or None
@@ -471,6 +487,25 @@ def merge_passport_into_grounded(
             ]
             if len(matches) == 1:
                 applicant = matches[0]
+        if applicant is None:
+            mrz_name_toks = name_token_set(full_name)
+            if len(mrz_name_toks) >= 2:
+                name_matches = [
+                    app
+                    for app in merged.applicants
+                    if not app.passport_number
+                    and any(name_token_set(item.value) == mrz_name_toks for item in app.full_name)
+                ]
+                if len(name_matches) == 1:
+                    applicant = name_matches[0]
+        if (
+            applicant is None
+            and len(valid_mrz) == 1
+            and len(merged.applicants) == 1
+            and not merged.applicants[0].passport_number
+            and not merged.applicants[0].full_name
+        ):
+            applicant = merged.applicants[0]
         if applicant is None:
             applicant = GroundedBusinessApplicant()
             merged.applicants.append(applicant)

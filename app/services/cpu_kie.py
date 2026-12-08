@@ -608,6 +608,20 @@ class CpuKieRuntime:
         )
         identity_re_ms = (time.perf_counter() - identity_started) * 1000
         people = resolution.people
+        if not people:
+            valid_mrz = [
+                p for p in (getattr(ocr, "passport_results", None) or [])
+                if getattr(p, "found", False)
+            ]
+            if len(valid_mrz) == 1:
+                people = [
+                    {
+                        "subject_id": "mrz_person_1",
+                        "kind": "APPLICANT",
+                        "anchor_entity_ids": [],
+                        "identity_status": "MRZ_SINGLE_PASSPORT",
+                    }
+                ]
         if len(people) > self.settings.cpu_kie_max_person_candidates:
             raise ProductionExtractionError("Too many semantic identity proposals.")
         record["annotation"]["subjects"] = [case, *people]
@@ -688,6 +702,11 @@ class CpuKieRuntime:
                 )
             elif rel["field_key"] in direct_case_fields:
                 rel.update(score=1.0, decision="LINK", evidence="DIRECT_CASE_FIELD")
+            elif (
+                subj.get("identity_status") == "MRZ_SINGLE_PASSPORT"
+                and rel["field_key"] in shared_applicant_fields
+            ):
+                rel.update(score=1.0, decision="LINK", evidence="SINGLE_MRZ_APPLICANT_FALLBACK")
             elif (
                 subj["kind"] == "APPLICANT"
                 and len(people) >= 2
