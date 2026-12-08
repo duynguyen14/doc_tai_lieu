@@ -378,3 +378,126 @@ def test_draft_student_gpu_guardrail_and_server_command(tmp_path):
     assert "--spec-draft-threads" in cmd and "8" in cmd
     s = Settings(_env_file=None, cpu_llama_cache_ram_mib=256)
     assert s.cpu_llama_cache_ram_mib == 256
+
+
+def test_normalize_full_name_and_merge_passport_into_grounded():
+    from pathlib import Path
+    from app.schemas.production_extraction import (
+        GroundedBusinessApplicant,
+        GroundedBusinessNote,
+        GroundedBusinessOutput,
+        GroundedFieldValue,
+        MultiValueBusinessApplicant,
+        MultiValueBusinessNote,
+        MultiValueBusinessOutput,
+        PassportMrzPageResult,
+    )
+    from app.services.business_catalog import BusinessCatalogMapper
+    from app.services.kie_output import merge_passport_into_grounded, normalize_full_name
+    from app.services.multi_source_aggregation import build_multi_source_output
+
+    assert normalize_full_name("Mark Alan Petry,") == "MARK ALAN PETRY"
+    assert normalize_full_name("  Nguyen   Van A. ") == "NGUYEN VAN A"
+    assert normalize_full_name(" , ") is None
+
+    catalog = BusinessCatalogMapper.from_path(
+        Path(__file__).resolve().parents[1] / "config" / "business_catalog.v1.json"
+    )
+    mrz_same_name = PassportMrzPageResult(
+        page_number=3,
+        found=True,
+        fields={
+            "surname": "MARK ALAN",
+            "given_names": "PETRY",
+            "document_number": "A1234567",
+            "birth_date": "1985-04-12",
+            "sex": "M",
+            "nationality": "USA",
+            "document_code": "P<",
+            "expiry_date": "2030-09-01",
+        },
+    )
+    mrz_only_passport = PassportMrzPageResult(
+        page_number=4,
+        found=True,
+        fields={
+            "surname": "DOE",
+            "given_names": "JANE",
+            "document_number": "B9999999",
+            "birth_date": "1990-01-05",
+            "sex": "F",
+            "nationality": "GBR",
+            "document_code": "P<",
+            "expiry_date": "2031-12-20",
+        },
+    )
+
+    # 1. Multi-value output deduplicates "Mark Alan Petry," with MRZ "MARK ALAN PETRY"
+    base = MultiValueBusinessOutput(
+        note=MultiValueBusinessNote(),
+        applicants=[
+            MultiValueBusinessApplicant(
+                full_name=["Mark Alan Petry,"],
+                passport_number=["A1234567"],
+            )
+        ],
+    )
+    merged_mv = build_multi_source_output(
+        {},
+        [mrz_same_name, mrz_only_passport],
+        catalog,
+        base_output=base,
+        allow_name_birth_matching=False,
+        format_dates_dmy=True,
+    )
+    assert len(merged_mv.applicants) == 2
+    assert merged_mv.applicants[0].full_name == ["MARK ALAN PETRY"]
+    assert merged_mv.applicants[0].passport_expiration == ["01/09/2030"]
+    assert merged_mv.applicants[1].full_name == ["DOE JANE"]
+
+    # 2. Grounded output preserves letter highlight first, falls back to passport page (bbox=None)
+    grounded = GroundedBusinessOutput(
+        note=GroundedBusinessNote(),
+        applicants=[
+            GroundedBusinessApplicant(
+                full_name=[
+                    GroundedFieldValue(
+                        value="MARK ALAN PETRY",
+                        raw_text="Mark Alan Petry,",
+                        page=1,
+                        bbox=[10, 20, 200, 45],
+                        page_width=1654,
+                        page_height=2339,
+                    )
+                ],
+                passport_number=[
+                    GroundedFieldValue(
+                        value="A1234567",
+                        raw_text="A1234567",
+                        page=1,
+                        bbox=[210, 20, 320, 45],
+                        page_width=1654,
+                        page_height=2339,
+                    )
+                ],
+            )
+        ],
+    )
+    merged_g = merge_passport_into_grounded(
+        grounded, [mrz_same_name, mrz_only_passport], catalog, format_dates_dmy=True
+    )
+    assert len(merged_g.applicants) == 2
+    # Same name -> keeps letter bbox, no duplicate
+    assert len(merged_g.applicants[0].full_name) == 1
+    assert merged_g.applicants[0].full_name[0].page == 1
+    assert merged_g.applicants[0].full_name[0].bbox == [10, 20, 200, 45]
+    # Missing field on letter -> filled from passport page with bbox=None
+    assert len(merged_g.applicants[0].passport_expiration) == 1
+    assert merged_g.applicants[0].passport_expiration[0].value == "01/09/2030"
+    assert merged_g.applicants[0].passport_expiration[0].page == 3
+    assert merged_g.applicants[0].passport_expiration[0].bbox is None
+    # Unmatched passport -> appended as new applicant pointing to page 4
+    assert merged_g.applicants[1].full_name[0].value == "DOE JANE"
+    assert merged_g.applicants[1].full_name[0].page == 4
+    assert merged_g.applicants[1].full_name[0].bbox is None
+

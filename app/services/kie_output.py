@@ -260,6 +260,14 @@ def _entity_location(record: dict, entity: dict) -> tuple[int | None, list[int] 
     return page_num, bbox, img.get("width"), img.get("height")
 
 
+def normalize_full_name(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = " ".join(str(value).split()).strip(" ,.;:-/\\|")
+    cleaned = " ".join(cleaned.split())
+    return cleaned.upper() if cleaned else None
+
+
 def build_output(record, relations, mapper, *, prefer_dmy: bool = True):
     entities = {e["entity_id"]: e for e in record["annotation"]["entities"]}
     people = [s for s in record["annotation"]["subjects"] if s["kind"] == "APPLICANT"]
@@ -312,6 +320,9 @@ def build_output(record, relations, mapper, *, prefer_dmy: bool = True):
                 warnings.append(
                     f"DATE_AMBIGUOUS: {field}={raw!r}; all explicit interpretations retained."
                 )
+        elif field == "full_name":
+            norm = normalize_full_name(raw)
+            values = [norm] if norm else []
         else:
             values = [raw] if raw else []
         target = getattr(destination, field)
@@ -378,6 +389,9 @@ def build_grounded_output(
                 values = [decision.canonical_value] if decision.canonical_value else []
         elif field in DATE_FIELDS:
             values = date_candidates(raw, prefer_dmy=prefer_dmy)
+        elif field == "full_name":
+            norm = normalize_full_name(raw)
+            values = [norm] if norm else []
         else:
             values = [raw] if raw else []
         if not values:
@@ -401,6 +415,98 @@ def build_grounded_output(
             ):
                 target.append(item)
     return grounded
+
+
+def merge_passport_into_grounded(
+    grounded: GroundedBusinessOutput,
+    passport_results,
+    catalog_mapper,
+    *,
+    format_dates_dmy: bool = True,
+) -> GroundedBusinessOutput:
+    """Merge MRZ passport fields into GroundedBusinessOutput.
+
+    - Matches applicants by normalized passport_number (unique match only).
+    - Keeps note/letter values first for highlight priority.
+    - Deduplicates full_name (UPPERCASE) and passport_number so matching MRZ values
+      preserve the letter's bbox highlight.
+    - Appends non-matching or missing fields with page=<passport page>, bbox=None.
+    """
+    merged = grounded.model_copy(deep=True)
+    if not passport_results:
+        return merged
+
+    def _pp_key(val: str | None) -> str:
+        return re.sub(r"[^A-Z0-9]", "", (val or "").upper())
+
+    def _fmt_date(val: str | None) -> str | None:
+        if not val or not format_dates_dmy:
+            return val
+        cands = date_candidates(val, prefer_dmy=True)
+        return cands[0] if cands else val
+
+    def _matches_existing(field_name: str, existing_val: str, new_val: str) -> bool:
+        if field_name == "full_name":
+            return normalize_full_name(existing_val) == normalize_full_name(new_val)
+        if field_name == "passport_number":
+            return _pp_key(existing_val) == _pp_key(new_val)
+        return existing_val.strip().upper() == new_val.strip().upper()
+
+    for result in passport_results:
+        if not getattr(result, "found", False):
+            continue
+        fields = result.fields or {}
+        raw_parts = [fields.get("surname"), fields.get("given_names")]
+        raw_full_name = " ".join(p.strip() for p in raw_parts if p and p.strip()) or None
+        full_name = normalize_full_name(raw_full_name)
+        passport_number = (fields.get("document_number") or "").strip() or None
+        pk = _pp_key(passport_number)
+
+        applicant = None
+        if pk:
+            matches = [
+                app
+                for app in merged.applicants
+                if any(_pp_key(item.value) == pk for item in app.passport_number)
+            ]
+            if len(matches) == 1:
+                applicant = matches[0]
+        if applicant is None:
+            applicant = GroundedBusinessApplicant()
+            merged.applicants.append(applicant)
+
+        gender, _ = catalog_mapper.map_value("gender", fields.get("sex"))
+        nationality, _ = catalog_mapper.map_value("nationality", fields.get("nationality"))
+        document_code = (fields.get("document_code") or "").replace("<", "")[:1]
+        passport_type, _ = catalog_mapper.map_value("passport_type", document_code or None)
+
+        mrz_entries = [
+            ("full_name", full_name, raw_full_name),
+            ("date_of_birth", _fmt_date(fields.get("birth_date")), fields.get("birth_date")),
+            ("gender", gender, fields.get("sex")),
+            ("nationality", nationality, fields.get("nationality")),
+            ("passport_number", passport_number, passport_number),
+            ("passport_type", passport_type, document_code or None),
+            ("passport_expiration", _fmt_date(fields.get("expiry_date")), fields.get("expiry_date")),
+        ]
+        for field_name, val, raw_val in mrz_entries:
+            if not val or not str(val).strip():
+                continue
+            cleaned_val = str(val).strip()
+            target = getattr(applicant, field_name)
+            if any(_matches_existing(field_name, existing.value, cleaned_val) for existing in target):
+                continue
+            target.append(
+                GroundedFieldValue(
+                    value=cleaned_val,
+                    raw_text=(str(raw_val).strip() if raw_val else cleaned_val),
+                    page=result.page_number,
+                    bbox=None,
+                    page_width=None,
+                    page_height=None,
+                )
+            )
+    return merged
 
 
 def grounded_from_multi_value(

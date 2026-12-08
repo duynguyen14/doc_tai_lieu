@@ -56,9 +56,11 @@ def _identity_key(name: str | None, birth_date: str | None) -> tuple[str, str]:
 
 
 def _full_name(fields: dict[str, str | None]) -> str | None:
+    from app.services.kie_output import normalize_full_name
+
     parts = [fields.get("surname"), fields.get("given_names")]
     value = " ".join(part.strip() for part in parts if part and part.strip())
-    return value or None
+    return normalize_full_name(value)
 
 
 def _blank_applicant() -> MultiValueBusinessApplicant:
@@ -66,10 +68,14 @@ def _blank_applicant() -> MultiValueBusinessApplicant:
 
 
 def _from_student(applicant: dict[str, Any]) -> MultiValueBusinessApplicant:
-    payload = {
-        field_name: _value_list(applicant.get(alias))
-        for alias, field_name in APPLICANT_FIELDS.items()
-    }
+    from app.services.kie_output import normalize_full_name
+
+    payload = {}
+    for alias, field_name in APPLICANT_FIELDS.items():
+        val = applicant.get(alias)
+        if field_name == "full_name":
+            val = normalize_full_name(val)
+        payload[field_name] = _value_list(val)
     return MultiValueBusinessApplicant.model_validate(payload)
 
 
@@ -137,7 +143,16 @@ def build_multi_source_output(
         ],
     )
     if base_output is not None:
+        from app.services.kie_output import normalize_full_name
+
         output = base_output.model_copy(deep=True)
+        for app in output.applicants:
+            normalized_names: list[str | None] = []
+            for name in app.full_name:
+                norm = normalize_full_name(name)
+                if norm and norm not in normalized_names:
+                    normalized_names.append(norm)
+            app.full_name = normalized_names or [None]
 
     for result in passport_results:
         if not result.found:

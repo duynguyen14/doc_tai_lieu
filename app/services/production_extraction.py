@@ -447,6 +447,14 @@ class ProductionExtractionService:
         warnings_list = list(dict.fromkeys([*ocr_result.warnings, *result.warnings]))
         grounded = getattr(result, "grounded", None)
         if grounded is not None:
+            from app.services.kie_output import merge_passport_into_grounded
+
+            grounded = merge_passport_into_grounded(
+                grounded,
+                ocr_result.passport_results,
+                self._catalog_mapper,
+                format_dates_dmy=self.settings.cpu_date_prefer_dmy,
+            )
             grounded.warnings = warnings_list
         response = ProductionExtractionResponse(
             request_id=request_id,
