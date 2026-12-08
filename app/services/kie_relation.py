@@ -150,6 +150,7 @@ def discover_identity_records(record, resolution, model, max_candidates):
 
     from app.services.kie_features import relation_features
     from app.services.kie_identity import identity_key, literal
+    from app.services.kie_role import distinct_name_cluster_count
 
     entities = record["annotation"]["entities"]
     names = [
@@ -200,7 +201,7 @@ def discover_identity_records(record, resolution, model, max_candidates):
             accepted[rel["subject_id"]].append(rel["entity_id"])
     for hypothesis in hypotheses:
         ids = accepted[hypothesis["subject_id"]]
-        if len({identity_key(literal(by_id[eid])) for eid in ids}) != 1:
+        if distinct_name_cluster_count([literal(by_id[eid]) for eid in ids]) != 1:
             resolution.unresolved.append(
                 {
                     "reason": "SEMANTIC_IDENTITY_AMBIGUOUS_OR_UNSUPPORTED",

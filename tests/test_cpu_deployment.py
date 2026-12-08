@@ -105,10 +105,61 @@ def test_busy_cpu_returns_429_without_blocking_http(monkeypatch):
     assert result.json()["note"]["request_type_code"] == ["CAP_MOI"]
 
 
+def test_queue_wait_timeout_queues_concurrent_requests(monkeypatch):
+    app = create_production_app(
+        Settings(
+            _env_file=None,
+            production_api_key="test-key",
+            cpu_queue_wait_timeout_seconds=5.0,
+        )
+    )
+    service = app.state.production_extraction_service
+    service._ready = True
+    monkeypatch.setattr(
+        service,
+        "_remote_ocr_readiness",
+        lambda: ProductionReadinessResponse(enabled=True, ready=True, loading=False),
+    )
+    entered, release = threading.Event(), threading.Event()
+    calls = 0
+
+    def work(**kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            entered.set()
+            if not release.wait(5):
+                raise RuntimeError("Test stalled")
+        return extraction_result()
+
+    monkeypatch.setattr(service, "_extract_split_locked", work)
+    client = TestClient(app)
+    headers = {"X-API-Key": "test-key"}
+
+    def post():
+        return client.post(
+            "/api/v1/document-extractions",
+            headers=headers,
+            files={"file": ("test.pdf", b"%PDF-1.4\n", "application/pdf")},
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(post)
+        assert entered.wait(3)
+        second = pool.submit(post)
+        release.set()
+        r1 = first.result(timeout=5)
+        r2 = second.result(timeout=5)
+    assert r1.status_code == 200
+    assert r2.status_code == 200
+    assert calls == 2
+
+
 def test_public_app_exposes_only_two_business_endpoints():
     app = create_production_app(Settings(_env_file=None))
     assert set(app.openapi()["paths"]) == {
         "/api/v1/document-extractions",
+        "/api/v1/document-extractions/grounded",
         "/api/v1/document-extractions/debug",
     }
     assert all("post" in endpoint for endpoint in app.openapi()["paths"].values())

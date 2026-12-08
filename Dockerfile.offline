@@ -1,0 +1,19 @@
+# Offline Docker build using pre-downloaded wheelhouse/ (no Internet required for pip).
+# Base image python:3.12-slim-bookworm matches the Linux x86_64 Python 3.12 wheelhouse.
+FROM python:3.12-slim-bookworm
+WORKDIR /app
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 CUDA_VISIBLE_DEVICES="" \
+    HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True
+
+COPY requirements*.txt ./
+COPY wheelhouse ./wheelhouse
+RUN python -m pip install --no-cache-dir --no-index --find-links ./wheelhouse -r requirements.txt \
+    && python -m pip check \
+    && rm -rf ./wheelhouse
+
+COPY app ./app
+COPY tools ./tools
+COPY config ./config
+COPY .env.example ./
+EXPOSE 18002
+CMD ["python", "-m", "tools.run"]

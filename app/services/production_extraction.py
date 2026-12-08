@@ -297,6 +297,9 @@ class ProductionExtractionService:
             len(extraction.applicants),
             total_ms,
         )
+        from app.services.kie_output import grounded_from_multi_value
+
+        warnings_list = list(dict.fromkeys([*ocr_result.warnings, *catalog_warnings]))
         return ProductionExtractionResponse(
             request_id=request_id,
             filename=filename,
@@ -307,6 +310,9 @@ class ProductionExtractionService:
             catalog_mapped_output=mapped_output,
             catalog_mapping=catalog_mapping,
             multi_source_output=multi_source_output,
+            grounded_output=grounded_from_multi_value(
+                multi_source_output, engine="llm", fallback_used=False, warnings=warnings_list
+            ),
             passport_results=ocr_result.passport_results,
             reconstructed_text=(
                 ocr_result.reconstructed_text
@@ -325,35 +331,172 @@ class ProductionExtractionService:
                 extraction_ms=round(extraction_ms, 3),
                 total_ms=round(total_ms, 3),
             ),
-            warnings=list(dict.fromkeys([*ocr_result.warnings, *catalog_warnings])),
+            warnings=warnings_list,
         )
 
+    def _should_fallback_to_llm(self, result, ocr_result) -> list[str]:
+        if not self.settings.cpu_kie_llm_fallback_enabled or self._student is None:
+            return []
+        reasons: list[str] = []
+        if self.settings.cpu_kie_llm_fallback_on_unresolved and result.debug.get("unresolved"):
+            reasons.append(f"unresolved={len(result.debug['unresolved'])}")
+        if (
+            self.settings.cpu_kie_llm_fallback_on_no_applicant
+            and not result.output.applicants
+            and any(
+                "FULL_NAME" in e.get("labels", [])
+                for e in result.debug.get("entities", [])
+            )
+        ):
+            reasons.append("no_applicant_found")
+        if self.settings.cpu_kie_llm_fallback_on_mrz_mismatch:
+            mrz_found = sum(1 for p in ocr_result.passport_results if p.found)
+            if mrz_found > 0 and len(result.output.applicants) != mrz_found:
+                reasons.append(
+                    f"mrz_mismatch(ser_re={len(result.output.applicants)},mrz={mrz_found})"
+                )
+        return reasons
+
     def _extract_kie_response(self, ocr_result, request_id, filename, sha256, total_started):
+        from app.services.kie_output import grounded_from_multi_value
+
         started = time.perf_counter()
         result = self._kie.extract(ocr_result, request_id, self._catalog_mapper)
+        fallback_reasons = self._should_fallback_to_llm(result, ocr_result)
+        if fallback_reasons and ocr_result.reconstructed_text.strip():
+            LOGGER.warning(
+                "SER/RE triggering LLM fallback request_id=%s reasons=%s",
+                request_id,
+                fallback_reasons,
+            )
+            compact_output, _, llm_ms = self._student.generate(ocr_result.reconstructed_text)
+            compact_output = _StudentRuntime._normalize_target(compact_output)
+            mapped_output, catalog_mapping, catalog_warnings = self._map_business_catalogs(
+                compact_output
+            )
+            multi_source_output = build_multi_source_output(
+                mapped_output,
+                ocr_result.passport_results,
+                self._catalog_mapper,
+                format_dates_dmy=self.settings.cpu_date_prefer_dmy,
+            )
+            warnings_list = list(
+                dict.fromkeys(
+                    [
+                        *ocr_result.warnings,
+                        *catalog_warnings,
+                        f"LLM_FALLBACK_USED: {', '.join(fallback_reasons)}",
+                    ]
+                )
+            )
+            grounded = grounded_from_multi_value(
+                multi_source_output,
+                engine="ser_re_llm_fallback",
+                fallback_used=True,
+                warnings=warnings_list,
+            )
+            debug_copy = dict(result.debug)
+            debug_copy["fallback_used"] = True
+            debug_copy["fallback_reasons"] = fallback_reasons
+            debug_copy["llm_fallback_ms"] = round(llm_ms, 1)
+            return ProductionExtractionResponse(
+                request_id=request_id,
+                filename=filename,
+                sha256=sha256,
+                page_count=ocr_result.page_count,
+                engine="ser_re_llm_fallback",
+                extraction=multi_source_output,
+                multi_source_output=multi_source_output,
+                grounded_output=grounded,
+                compact_model_output=compact_output,
+                catalog_mapped_output=mapped_output,
+                catalog_mapping=catalog_mapping,
+                passport_results=ocr_result.passport_results,
+                pages=ocr_result.pages,
+                engine_debug=debug_copy,
+                reconstructed_text=(
+                    ocr_result.reconstructed_text
+                    if self.settings.production_include_reconstructed_text
+                    else None
+                ),
+                warnings=warnings_list,
+                timings=ProductionTiming(
+                    render_ms=ocr_result.timings.render_ms,
+                    orientation_ms=ocr_result.timings.orientation_ms,
+                    classification_ms=ocr_result.timings.classification_ms,
+                    ocr_ms=ocr_result.timings.ocr_ms,
+                    reconstruction_ms=ocr_result.timings.reconstruction_ms,
+                    passport_mrz_ms=ocr_result.timings.passport_mrz_ms,
+                    passport_mrz_status=ocr_result.timings.passport_mrz_status,
+                    extraction_ms=(time.perf_counter() - started) * 1000,
+                    total_ms=(time.perf_counter() - total_started) * 1000,
+                    **result.timings,
+                ),
+            )
+
         json_started = time.perf_counter()
-        output = build_multi_source_output({}, ocr_result.passport_results, self._catalog_mapper,
-                                          base_output=result.output, allow_name_birth_matching=False)
-        json_ms = (time.perf_counter()-json_started)*1000
+        output = build_multi_source_output(
+            {},
+            ocr_result.passport_results,
+            self._catalog_mapper,
+            base_output=result.output,
+            allow_name_birth_matching=False,
+            format_dates_dmy=self.settings.cpu_date_prefer_dmy,
+        )
+        json_ms = (time.perf_counter() - json_started) * 1000
+        warnings_list = list(dict.fromkeys([*ocr_result.warnings, *result.warnings]))
+        grounded = getattr(result, "grounded", None)
+        if grounded is not None:
+            grounded.warnings = warnings_list
         response = ProductionExtractionResponse(
-            request_id=request_id, filename=filename, sha256=sha256, page_count=ocr_result.page_count,
-            engine="ser_re", extraction=output, multi_source_output=output,
-            compact_model_output={"engine":"ser_re", "entity_count":len(result.debug.get("entities", [])),
-                                  "person_candidate_count":len(result.output.applicants)},
-            catalog_mapped_output=result.output.model_dump(mode="json"), catalog_mapping=result.catalog_report,
-            passport_results=ocr_result.passport_results, pages=ocr_result.pages, engine_debug=result.debug,
-            reconstructed_text=ocr_result.reconstructed_text if self.settings.production_include_reconstructed_text else None,
-            warnings=list(dict.fromkeys([*ocr_result.warnings, *result.warnings])),
+            request_id=request_id,
+            filename=filename,
+            sha256=sha256,
+            page_count=ocr_result.page_count,
+            engine="ser_re",
+            extraction=output,
+            multi_source_output=output,
+            grounded_output=grounded,
+            compact_model_output={
+                "engine": "ser_re",
+                "entity_count": len(result.debug.get("entities", [])),
+                "person_candidate_count": len(result.output.applicants),
+            },
+            catalog_mapped_output=result.output.model_dump(mode="json"),
+            catalog_mapping=result.catalog_report,
+            passport_results=ocr_result.passport_results,
+            pages=ocr_result.pages,
+            engine_debug=result.debug,
+            reconstructed_text=(
+                ocr_result.reconstructed_text
+                if self.settings.production_include_reconstructed_text
+                else None
+            ),
+            warnings=warnings_list,
             timings=ProductionTiming(
-                render_ms=ocr_result.timings.render_ms, orientation_ms=ocr_result.timings.orientation_ms,
-                classification_ms=ocr_result.timings.classification_ms, ocr_ms=ocr_result.timings.ocr_ms,
-                reconstruction_ms=ocr_result.timings.reconstruction_ms, passport_mrz_ms=ocr_result.timings.passport_mrz_ms,
+                render_ms=ocr_result.timings.render_ms,
+                orientation_ms=ocr_result.timings.orientation_ms,
+                classification_ms=ocr_result.timings.classification_ms,
+                ocr_ms=ocr_result.timings.ocr_ms,
+                reconstruction_ms=ocr_result.timings.reconstruction_ms,
+                passport_mrz_ms=ocr_result.timings.passport_mrz_ms,
                 passport_mrz_status=ocr_result.timings.passport_mrz_status,
-                extraction_ms=(time.perf_counter()-started)*1000, total_ms=(time.perf_counter()-total_started)*1000,
-                **result.timings, json_build_ms=json_ms))
-        LOGGER.info("Extraction KIE completed request_id=%s filename=%r persons=%d ser_ms=%.1f re_ms=%.1f total_ms=%.1f",
-                    request_id, filename, len(output.applicants), response.timings.ser_ms,
-                    response.timings.re_ms, response.timings.total_ms)
+                extraction_ms=(time.perf_counter() - started) * 1000,
+                total_ms=(time.perf_counter() - total_started) * 1000,
+                **result.timings,
+                json_build_ms=json_ms,
+            ),
+        )
+        LOGGER.info(
+            "Extraction KIE completed request_id=%s filename=%r persons=%d ser_ms=%.1f role_ms=%.1f re_ms=%.1f total_ms=%.1f",
+            request_id,
+            filename,
+            len(output.applicants),
+            response.timings.ser_ms,
+            response.timings.role_ms,
+            response.timings.re_ms,
+            response.timings.total_ms,
+        )
         return response
 
     def initialize(self) -> None:
@@ -368,11 +511,29 @@ class ProductionExtractionService:
                 self._models = [ProductionModelStatus(name=name, loaded=True, device="cpu", model=str(path),
                     message="Experimental SER/RE checkpoint; provisional associations.") for name,path in
                     [("ser", self._kie.model_dir), ("re", self._kie.re_dir)]]
+                if self.settings.cpu_kie_llm_fallback_enabled:
+                    if self.settings.cpu_llama_server_url:
+                        self._student = LlamaServerStudentRuntime(self.settings)
+                    else:
+                        self._student = _StudentRuntime(self.settings)
+                    self._models.append(
+                        ProductionModelStatus(
+                            name="llm_fallback",
+                            loaded=True,
+                            device=self._student.device,
+                            model=str(self._student.model_dir),
+                            message="Hybrid LLM fallback enabled via CPU_KIE_LLM_FALLBACK_ENABLED.",
+                        )
+                    )
                 if self.settings.production_warmup_models:
                     self._kie.warmup()
                 self._ready = True
                 self._error = None
-                LOGGER.info("CPU extraction engine ready engine=ser_re")
+                LOGGER.info(
+                    "CPU extraction engine ready engine=ser_re ser_engine=%s llm_fallback=%s",
+                    getattr(self._kie, "ser_engine", "pytorch"),
+                    self.settings.cpu_kie_llm_fallback_enabled,
+                )
                 return
             if self.settings.cpu_llama_server_url:
                 self._student = LlamaServerStudentRuntime(self.settings)
@@ -399,10 +560,16 @@ class ProductionExtractionService:
         finally:
             self._loading = False
 
+    def _acquire_worker_lock(self) -> bool:
+        timeout = getattr(self.settings, "cpu_queue_wait_timeout_seconds", 0.0)
+        if timeout and timeout > 0:
+            return self._lock.acquire(timeout=timeout)
+        return self._lock.acquire(blocking=False)
+
     def extract(self, *, pdf_path: Path, filename: str, sha256: str):
         if not self._ready:
             raise ProductionExtractionError(self._error or "CPU models are not ready.")
-        if not self._lock.acquire(blocking=False):
+        if not self._acquire_worker_lock():
             raise ProductionExtractionError("The CPU extraction worker is busy. Retry shortly.")
         try:
             return self._extract_split_locked(pdf_path=pdf_path, filename=filename, sha256=sha256)

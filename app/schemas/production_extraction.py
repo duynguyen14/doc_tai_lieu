@@ -46,6 +46,7 @@ class ProductionTiming(BaseModel):
     extraction_ms: float = Field(ge=0.0)
     total_ms: float = Field(ge=0.0)
     ser_ms: float = Field(default=0., ge=0.)
+    role_ms: float = Field(default=0., ge=0.)
     person_candidates_ms: float = Field(default=0., ge=0.)
     re_ms: float = Field(default=0., ge=0.)
     identity_re_ms: float = Field(default=0., ge=0.)
@@ -129,6 +130,11 @@ class KieOcrPage(BaseModel):
     image_base64: str
     image_sha256: str
     tokens: list[KieOcrToken]
+    original_width: int | None = Field(default=None, gt=0)
+    original_height: int | None = Field(default=None, gt=0)
+    rotation_angle: int = 0
+    crop_box: tuple[int, int, int, int] | None = None
+    scale: float = Field(default=1.0, gt=0.0)
 
 
 class ProductionOcrResponse(BaseModel):
@@ -204,6 +210,10 @@ class MultiValueBusinessNote(BaseModel):
     note_number: list[str | None] = Field(default_factory=_null_value_list)
     sender_organization: list[str | None] = Field(default_factory=_null_value_list)
     request_type_code: list[str | None] = Field(default_factory=_null_value_list)
+    issue_date: list[str | None] = Field(default_factory=_null_value_list)
+    issue_place: list[str | None] = Field(default_factory=_null_value_list)
+    recipient_organization: list[str | None] = Field(default_factory=_null_value_list)
+    reference_number: list[str | None] = Field(default_factory=_null_value_list)
 
 
 class MultiValueBusinessApplicant(BaseModel):
@@ -215,15 +225,69 @@ class MultiValueBusinessApplicant(BaseModel):
     passport_type: list[str | None] = Field(default_factory=_null_value_list)
     passport_issue_date: list[str | None] = Field(default_factory=_null_value_list)
     passport_expiration: list[str | None] = Field(default_factory=_null_value_list)
+    passport_issuing_authority: list[str | None] = Field(default_factory=_null_value_list)
     visa_type: list[str | None] = Field(default_factory=_null_value_list)
     number_of_entries: list[str | None] = Field(default_factory=_null_value_list)
     entry_date: list[str | None] = Field(default_factory=_null_value_list)
     exit_date: list[str | None] = Field(default_factory=_null_value_list)
+    proposed_place_of_visa_collection: list[str | None] = Field(default_factory=_null_value_list)
+    port_of_entry: list[str | None] = Field(default_factory=_null_value_list)
+    job_title: list[str | None] = Field(default_factory=_null_value_list)
+    organization: list[str | None] = Field(default_factory=_null_value_list)
+    occupation: list[str | None] = Field(default_factory=_null_value_list)
 
 
 class MultiValueBusinessOutput(BaseModel):
     note: MultiValueBusinessNote
     applicants: list[MultiValueBusinessApplicant] = Field(default_factory=list)
+
+
+class GroundedFieldValue(BaseModel):
+    value: str
+    raw_text: str | None = None
+    page: int | None = None
+    bbox: list[int] | None = None
+    page_width: int | None = None
+    page_height: int | None = None
+
+
+class GroundedBusinessNote(BaseModel):
+    note_number: list[GroundedFieldValue] = Field(default_factory=list)
+    sender_organization: list[GroundedFieldValue] = Field(default_factory=list)
+    request_type_code: list[GroundedFieldValue] = Field(default_factory=list)
+    issue_date: list[GroundedFieldValue] = Field(default_factory=list)
+    issue_place: list[GroundedFieldValue] = Field(default_factory=list)
+    recipient_organization: list[GroundedFieldValue] = Field(default_factory=list)
+    reference_number: list[GroundedFieldValue] = Field(default_factory=list)
+
+
+class GroundedBusinessApplicant(BaseModel):
+    full_name: list[GroundedFieldValue] = Field(default_factory=list)
+    date_of_birth: list[GroundedFieldValue] = Field(default_factory=list)
+    gender: list[GroundedFieldValue] = Field(default_factory=list)
+    nationality: list[GroundedFieldValue] = Field(default_factory=list)
+    passport_number: list[GroundedFieldValue] = Field(default_factory=list)
+    passport_type: list[GroundedFieldValue] = Field(default_factory=list)
+    passport_issue_date: list[GroundedFieldValue] = Field(default_factory=list)
+    passport_expiration: list[GroundedFieldValue] = Field(default_factory=list)
+    passport_issuing_authority: list[GroundedFieldValue] = Field(default_factory=list)
+    visa_type: list[GroundedFieldValue] = Field(default_factory=list)
+    number_of_entries: list[GroundedFieldValue] = Field(default_factory=list)
+    entry_date: list[GroundedFieldValue] = Field(default_factory=list)
+    exit_date: list[GroundedFieldValue] = Field(default_factory=list)
+    proposed_place_of_visa_collection: list[GroundedFieldValue] = Field(default_factory=list)
+    port_of_entry: list[GroundedFieldValue] = Field(default_factory=list)
+    job_title: list[GroundedFieldValue] = Field(default_factory=list)
+    organization: list[GroundedFieldValue] = Field(default_factory=list)
+    occupation: list[GroundedFieldValue] = Field(default_factory=list)
+
+
+class GroundedBusinessOutput(BaseModel):
+    note: GroundedBusinessNote
+    applicants: list[GroundedBusinessApplicant] = Field(default_factory=list)
+    engine: str = "ser_re"
+    fallback_used: bool = False
+    warnings: list[str] = Field(default_factory=list)
 
 
 class ProductionExtractionResponse(BaseModel):
@@ -238,6 +302,7 @@ class ProductionExtractionResponse(BaseModel):
     catalog_mapped_output: dict[str, Any] | None = None
     catalog_mapping: ProductionCatalogMappingReport | None = None
     multi_source_output: MultiValueBusinessOutput | None = None
+    grounded_output: GroundedBusinessOutput | None = None
     passport_results: list[PassportMrzPageResult] = Field(default_factory=list)
     reconstructed_text: str | None = None
     pages: list[ProductionPageResult]

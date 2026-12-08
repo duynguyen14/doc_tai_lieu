@@ -62,6 +62,8 @@ class _PreparedPage:
     rotation_angle: int
     orientation_confidence: float
     content_detection: ContentDetection | None = None
+    original_width: int = 0
+    original_height: int = 0
 
     def close(self) -> None:
         self.image.close()
@@ -331,6 +333,12 @@ class ProductionOcrService:
         response.raise_for_status()
         return PassportMrzBatchResponse.model_validate(response.json())
 
+    def _acquire_ocr_lock(self) -> bool:
+        timeout = getattr(self.settings, "cpu_queue_wait_timeout_seconds", 0.0)
+        if timeout and timeout > 0:
+            return self._lock.acquire(timeout=timeout)
+        return self._lock.acquire(blocking=False)
+
     def reconstruct(
         self,
         *,
@@ -343,7 +351,7 @@ class ProductionOcrService:
             raise ProductionExtractionError(
                 self._error or "Production OCR models are not loaded yet."
             )
-        if not self._lock.acquire(blocking=False):
+        if not self._acquire_ocr_lock():
             raise ProductionExtractionError(
                 "The OCR CPU worker is busy. Retry this request shortly."
             )
@@ -394,7 +402,7 @@ class ProductionOcrService:
             raise ProductionExtractionError(
                 self._error or "Production OCR models are not loaded yet."
             )
-        if not self._lock.acquire(blocking=False):
+        if not self._acquire_ocr_lock():
             raise ProductionExtractionError(
                 "The OCR CPU worker is busy. Retry this request shortly."
             )
@@ -612,6 +620,7 @@ class ProductionOcrService:
                     for hi in high_rendered:
                         target_page = by_page[hi.page_number]
                         src_img = hi.pil_image.convert("RGB")
+                        orig_w, orig_h = src_img.size
                         if target_page.rotation_angle:
                             hi_img = src_img.rotate(
                                 target_page.rotation_angle, expand=True, fillcolor="white"
@@ -622,6 +631,7 @@ class ProductionOcrService:
                         target_page.image.close()
                         target_page.image = hi_img
                         target_page.width, target_page.height = hi_img.size
+                        target_page.original_width, target_page.original_height = orig_w, orig_h
                         target_page.content_detection = None
                     render_high_ms = (time.perf_counter() - high_started) * 1000
                     render_ms += render_high_ms
@@ -707,8 +717,20 @@ class ProductionOcrService:
                         tokens = batch_result.tokens_by_page[batch_index]
                         page_ocr_ms = batch_result.processing_time_ms_by_page[batch_index]
                         if include_kie_inputs:
-                            captured = {"bytes": batch_result.images_by_page[batch_index],
-                                        "size": batch_result.image_sizes_by_page[batch_index]}
+                            captured = {
+                                "bytes": batch_result.images_by_page[batch_index],
+                                "size": batch_result.image_sizes_by_page[batch_index],
+                                "crop_box": (
+                                    batch_result.crop_boxes_by_page[batch_index]
+                                    if batch_result.crop_boxes_by_page
+                                    else None
+                                ),
+                                "scale": (
+                                    batch_result.scales_by_page[batch_index]
+                                    if batch_result.scales_by_page
+                                    else 1.0
+                                ),
+                            }
                     else:
                         page_ocr_started = time.perf_counter()
                         tokens = self._recognize_page(page, capture=captured) if include_kie_inputs else self._recognize_page(page)
@@ -721,7 +743,13 @@ class ProductionOcrService:
                             image_base64=base64.b64encode(raw).decode("ascii"),
                             image_sha256=hashlib.sha256(raw).hexdigest(),
                             tokens=[KieOcrToken(id=f"p{page.page_number}_{t.token_id}", order=t.token_index,
-                                               text=t.text, bbox=t.bbox, confidence=t.confidence) for t in tokens]))
+                                               text=t.text, bbox=t.bbox, confidence=t.confidence) for t in tokens],
+                            original_width=page.original_width or page.width,
+                            original_height=page.original_height or page.height,
+                            rotation_angle=page.rotation_angle,
+                            crop_box=captured.get("crop_box"),
+                            scale=float(captured.get("scale", 1.0)),
+                        ))
                     ocr_pages.append(
                         _OcrPage(prepared=page, page_type=page_type, tokens=tokens)
                     )
@@ -909,6 +937,7 @@ class ProductionOcrService:
             ]
             preds = predict_batch(sources)
             for page, source, prediction in zip(pages, sources, preds, strict=True):
+                orig_w, orig_h = source.size
                 if prediction.angle:
                     rotated = source.rotate(prediction.angle, expand=True, fillcolor="white")
                     source.close()
@@ -931,6 +960,8 @@ class ProductionOcrService:
                         rotation_angle=prediction.angle,
                         orientation_confidence=prediction.confidence,
                         content_detection=None,
+                        original_width=orig_w,
+                        original_height=orig_h,
                     )
                 )
             return output
@@ -951,6 +982,7 @@ class ProductionOcrService:
             )
             prediction = self._orientation.predict_image(probe)
             probe.close()
+            orig_w, orig_h = source.size
             if prediction.angle:
                 rotated = source.rotate(prediction.angle, expand=True, fillcolor="white")
                 source.close()
@@ -975,6 +1007,8 @@ class ProductionOcrService:
                     rotation_angle=prediction.angle,
                     orientation_confidence=prediction.confidence,
                     content_detection=cached_detection,
+                    original_width=orig_w,
+                    original_height=orig_h,
                 )
             )
         return output
@@ -1040,7 +1074,12 @@ class ProductionOcrService:
         try:
             if capture is not None:
                 from app.models.ocr_preprocessing import png_bytes
-                capture.update({"bytes": png_bytes(selected.image), "size": selected.image.size})
+                capture.update({
+                    "bytes": png_bytes(selected.image),
+                    "size": selected.image.size,
+                    "crop_box": getattr(selected, "crop_box", None),
+                    "scale": float(getattr(selected, "scale", 1.0)),
+                })
         finally:
             selected.image.close()
         return tokens

@@ -38,7 +38,10 @@ def wait_ready(url: str | None, process: subprocess.Popen, timeout: int, headers
 
 
 def should_launch_llama(settings: Settings) -> bool:
-    return bool(settings.cpu_extraction_engine == "llm" and settings.cpu_llama_server_url
+    needs_llm = settings.cpu_extraction_engine == "llm" or (
+        settings.cpu_extraction_engine == "ser_re" and settings.cpu_kie_llm_fallback_enabled
+    )
+    return bool(needs_llm and settings.cpu_llama_server_url
                 and settings.cpu_llama_server_bin and settings.cpu_llama_gguf_path)
 
 
@@ -184,6 +187,11 @@ def main() -> None:
                             f"--physcpubind={settings.cpu_ocr_cpu_cores}",
                             f"--membind={settings.cpu_ocr_numa_node}",
                         ]
+                workers = (
+                    settings.cpu_api_workers
+                    if name == "api"
+                    else (settings.cpu_ocr_workers if name == "ocr" else 1)
+                )
                 cmd = prefix + [
                     python,
                     "-m",
@@ -194,7 +202,7 @@ def main() -> None:
                     "--port",
                     str(port),
                     "--workers",
-                    "1",
+                    str(workers),
                 ]
             output = (log_dir / f"cpu-{name}-{port}.log").open("a", encoding="utf-8")
             logs.append(output)

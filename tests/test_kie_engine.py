@@ -139,11 +139,13 @@ def test_initialize_ser_re_never_constructs_student(monkeypatch):
 
 
 def test_dates_only_complete_and_ambiguous_interpretations_preserved():
-    assert date_candidates("2026-10-25") == ["2026-10-25"]
-    assert date_candidates("03/04/2026") == ["2026-04-03", "2026-03-04"]
-    assert date_candidates("25.10.2026") == ["2026-10-25"]
-    assert date_candidates("25 October 2026") == ["2026-10-25"]
-    assert date_candidates("ngày 25 tháng 10 năm 2026") == ["2026-10-25"]
+    assert date_candidates("2026-10-25") == ["25/10/2026"]
+    assert date_candidates("03/04/2026") == ["03/04/2026"]
+    assert date_candidates("03/04/2026", prefer_dmy=False) == ["03/04/2026", "04/03/2026"]
+    assert date_candidates("08/25/2027") == ["25/08/2027"]
+    assert date_candidates("25.10.2026") == ["25/10/2026"]
+    assert date_candidates("25 October 2026") == ["25/10/2026"]
+    assert date_candidates("ngày 25 tháng 10 năm 2026") == ["25/10/2026"]
     assert date_candidates("31/02/2026") == []
     assert date_candidates("October 2026") == []
 
@@ -389,7 +391,259 @@ def test_ser_re_public_and_debug_contracts_hide_private_images(tmp_path):
     assert response.json()["extraction"]["applicants"][0]["full_name"] == ["A B", "B A"]
     assert response.json()["timings"]["ser_ms"] == 1 and "PRIVATE_IMAGE_BYTES" not in response.text
     assert seen == [{"include_kie_inputs": "true"}] * 2
+    grounded_resp = client.post(
+        "/api/v1/document-extractions/grounded",
+        files={"file": ("unit.pdf", b"%PDF-unit", "application/pdf")},
+    )
+    assert grounded_resp.status_code == 200, grounded_resp.text
+    assert [x["value"] for x in grounded_resp.json()["applicants"][0]["full_name"]] == ["A B", "B A"]
     assert set(app.openapi()["paths"]) == {
         "/api/v1/document-extractions",
+        "/api/v1/document-extractions/grounded",
         "/api/v1/document-extractions/debug",
     }
+
+
+def test_unproject_bbox_matches_pil_rotate_crop_and_scale():
+    import numpy as np
+    from PIL import Image, ImageDraw
+
+    from app.services.kie_output import build_grounded_output, unproject_bbox_to_original
+
+    orig_w, orig_h = 1000, 700
+    orig_box = [120, 80, 360, 150]
+    for angle in (0, 90, 180, 270):
+        for scale in (1.0, 1.5):
+            img = Image.new("L", (orig_w, orig_h), 255)
+            ImageDraw.Draw(img).rectangle(
+                [orig_box[0], orig_box[1], orig_box[2] - 1, orig_box[3] - 1], fill=0
+            )
+            rotated = img.rotate(angle, expand=True, fillcolor=255) if angle else img
+            rw, rh = rotated.size
+            crop_box = (30, 40, rw - 20, rh - 25)
+            cropped = rotated.crop(crop_box)
+            if scale != 1.0:
+                proc = cropped.resize(
+                    (round(cropped.width * scale), round(cropped.height * scale)),
+                    Image.Resampling.NEAREST,
+                )
+            else:
+                proc = cropped
+            arr = np.asarray(proc)
+            ys, xs = np.nonzero(arr < 128)
+            proc_bbox = [int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1]
+            recovered = unproject_bbox_to_original(
+                proc_bbox,
+                original_width=orig_w,
+                original_height=orig_h,
+                rotation_angle=angle,
+                crop_box=crop_box,
+                scale=scale,
+            )
+            tol = 0 if scale == 1.0 else 1
+            for got, exp in zip(recovered, orig_box, strict=True):
+                assert abs(got - exp) <= tol, (angle, scale, got, exp, recovered, orig_box)
+
+    # Also verify build_grounded_output uses page_transform and returns original page_width/height
+    record = {
+        "input": {
+            "pages": [
+                {
+                    "page_id": "page_2",
+                    "case_page_order": 1,
+                    "ocr_image": {"width": 650, "height": 935},
+                    "page_transform": {
+                        "original_width": 1000,
+                        "original_height": 700,
+                        "rotation_angle": 90,
+                        "crop_box": [30, 40, 680, 975],
+                        "scale": 1.0,
+                    },
+                    "tokens": [
+                        {
+                            "ocr_review_token_id": "t1",
+                            "text": "P1234567",
+                            "bbox": [50, 600, 120, 840],
+                        }
+                    ],
+                }
+            ]
+        },
+        "annotation": {
+            "subjects": [
+                {"subject_id": "case_1", "kind": "CASE", "anchor_entity_ids": []},
+                {"subject_id": "p_1", "kind": "APPLICANT", "anchor_entity_ids": ["e_1"]},
+            ],
+            "entities": [
+                {
+                    "entity_id": "e_1",
+                    "labels": ["PASSPORT_NUMBER"],
+                    "text_spans": [{"text": "P1234567"}],
+                    "ocr_spans": [
+                        {
+                            "page_id": "page_2",
+                            "ocr_review_token_id": "t1",
+                            "start": 0,
+                            "end": 8,
+                            "text": "P1234567",
+                        }
+                    ],
+                }
+            ],
+        },
+    }
+    relations = [
+        {
+            "subject_id": "p_1",
+            "entity_id": "e_1",
+            "field_key": "applicant.passport_number",
+            "decision": "LINK",
+        }
+    ]
+    grounded = build_grounded_output(record, relations, mapper=None)
+    item = grounded.applicants[0].passport_number[0]
+    assert item.page == 2
+    assert item.page_width == 1000
+    assert item.page_height == 700
+    assert item.bbox == [120, 80, 360, 150]
+
+
+def test_stitch_split_date_entities_and_catalog_aliases():
+    from app.services.business_catalog import BusinessCatalogMapper
+    from app.services.cpu_kie import _stitch_split_date_entities
+    from app.services.kie_output import build_grounded_output, build_output
+
+    record = {
+        "input": {
+            "pages": [
+                {
+                    "page_id": "page_1",
+                    "case_page_order": 1,
+                    "ocr_image": {"width": 1000, "height": 1400},
+                    "tokens": [
+                        {"ocr_review_token_id": "t_dob1", "text": "05/11/", "bbox": [100, 200, 170, 224]},
+                        {"ocr_review_token_id": "t_dob2", "text": "1995", "bbox": [105, 228, 160, 250]},
+                        {"ocr_review_token_id": "t_iss1", "text": "28/02/", "bbox": [300, 200, 370, 224]},
+                        {"ocr_review_token_id": "t_iss2", "text": "2024", "bbox": [305, 228, 360, 250]},
+                        {"ocr_review_token_id": "t_exp1", "text": "27/02/", "bbox": [450, 200, 520, 224]},
+                        {"ocr_review_token_id": "t_exp2", "text": "2029", "bbox": [455, 228, 510, 250]},
+                        {"ocr_review_token_id": "t_note1", "text": "07/5", "bbox": [700, 80, 750, 104]},
+                        {"ocr_review_token_id": "t_note2", "text": "2026", "bbox": [702, 108, 755, 130]},
+                        {"ocr_review_token_id": "t_nat", "text": "UAE", "bbox": [600, 200, 650, 224]},
+                        {"ocr_review_token_id": "t_gen", "text": "MAKE", "bbox": [660, 200, 720, 224]},
+                        {"ocr_review_token_id": "t_snd", "text": "Embassy of the United Arab Emirates", "bbox": [100, 40, 500, 65]},
+                    ],
+                }
+            ]
+        },
+        "annotation": {
+            "subjects": [
+                {"subject_id": "case_1", "kind": "CASE", "anchor_entity_ids": []},
+                {"subject_id": "p_1", "kind": "APPLICANT", "anchor_entity_ids": []},
+            ],
+            "entities": [
+                {
+                    "entity_id": "e_dob1",
+                    "labels": ["DATE_OF_BIRTH"],
+                    "text_spans": [{"start": 0, "end": 6, "text": "05/11/"}],
+                    "ocr_spans": [{"page_id": "page_1", "ocr_review_token_id": "t_dob1", "start": 0, "end": 6}],
+                    "confidence": 0.95,
+                },
+                {
+                    "entity_id": "e_dob2",
+                    "labels": ["DATE_OF_BIRTH"],
+                    "text_spans": [{"start": 20, "end": 24, "text": "1995"}],
+                    "ocr_spans": [{"page_id": "page_1", "ocr_review_token_id": "t_dob2", "start": 0, "end": 4}],
+                    "confidence": 0.90,
+                },
+                {
+                    "entity_id": "e_iss1",
+                    "labels": ["PASSPORT_ISSUE_DATE"],
+                    "text_spans": [{"start": 30, "end": 36, "text": "28/02/"}],
+                    "ocr_spans": [{"page_id": "page_1", "ocr_review_token_id": "t_iss1", "start": 0, "end": 6}],
+                    "confidence": 0.95,
+                },
+                {
+                    # Mislabeled by SER as PASSPORT_EXPIRATION, but sits directly under 28/02/
+                    "entity_id": "e_iss2",
+                    "labels": ["PASSPORT_EXPIRATION"],
+                    "text_spans": [{"start": 40, "end": 44, "text": "2024"}],
+                    "ocr_spans": [{"page_id": "page_1", "ocr_review_token_id": "t_iss2", "start": 0, "end": 4}],
+                    "confidence": 0.88,
+                },
+                {
+                    "entity_id": "e_exp1",
+                    "labels": ["PASSPORT_EXPIRATION"],
+                    "text_spans": [{"start": 50, "end": 56, "text": "27/02/"}],
+                    "ocr_spans": [{"page_id": "page_1", "ocr_review_token_id": "t_exp1", "start": 0, "end": 6}],
+                    "confidence": 0.95,
+                },
+                {
+                    "entity_id": "e_exp2",
+                    "labels": ["PASSPORT_EXPIRATION"],
+                    "text_spans": [{"start": 60, "end": 64, "text": "2029"}],
+                    "ocr_spans": [{"page_id": "page_1", "ocr_review_token_id": "t_exp2", "start": 0, "end": 4}],
+                    "confidence": 0.91,
+                },
+                {
+                    # Year '2026' was missed by SER (O), must stitch from raw OCR token t_note2
+                    "entity_id": "e_note1",
+                    "labels": ["NOTE_ISSUE_DATE"],
+                    "text_spans": [{"start": 70, "end": 74, "text": "07/5"}],
+                    "ocr_spans": [{"page_id": "page_1", "ocr_review_token_id": "t_note1", "start": 0, "end": 4}],
+                    "confidence": 0.92,
+                },
+                {
+                    "entity_id": "e_nat",
+                    "labels": ["NATIONALITY"],
+                    "text_spans": [{"start": 80, "end": 83, "text": "UAE"}],
+                    "ocr_spans": [{"page_id": "page_1", "ocr_review_token_id": "t_nat", "start": 0, "end": 3}],
+                    "confidence": 0.95,
+                },
+                {
+                    "entity_id": "e_gen",
+                    "labels": ["GENDER"],
+                    "text_spans": [{"start": 90, "end": 94, "text": "MAKE"}],
+                    "ocr_spans": [{"page_id": "page_1", "ocr_review_token_id": "t_gen", "start": 0, "end": 4}],
+                    "confidence": 0.95,
+                },
+                {
+                    "entity_id": "e_snd",
+                    "labels": ["SENDER_ORGANIZATION"],
+                    "text_spans": [{"start": 100, "end": 135, "text": "Embassy of the United Arab Emirates"}],
+                    "ocr_spans": [{"page_id": "page_1", "ocr_review_token_id": "t_snd", "start": 0, "end": 35}],
+                    "confidence": 0.95,
+                },
+            ],
+        },
+    }
+
+    _stitch_split_date_entities(record)
+    remaining_ids = {e["entity_id"] for e in record["annotation"]["entities"]}
+    assert "e_dob2" not in remaining_ids
+    assert "e_iss2" not in remaining_ids
+    assert "e_exp2" not in remaining_ids
+
+    mapper = BusinessCatalogMapper.from_settings(Settings(_env_file=None))
+    relations = [
+        {"subject_id": "case_1", "entity_id": "e_note1", "field_key": "note.issue_date", "decision": "LINK"},
+        {"subject_id": "case_1", "entity_id": "e_snd", "field_key": "note.sender_organization", "decision": "LINK"},
+        {"subject_id": "p_1", "entity_id": "e_dob1", "field_key": "applicant.date_of_birth", "decision": "LINK"},
+        {"subject_id": "p_1", "entity_id": "e_iss1", "field_key": "applicant.passport_issue_date", "decision": "LINK"},
+        {"subject_id": "p_1", "entity_id": "e_exp1", "field_key": "applicant.passport_expiration", "decision": "LINK"},
+        {"subject_id": "p_1", "entity_id": "e_nat", "field_key": "applicant.nationality", "decision": "LINK"},
+        {"subject_id": "p_1", "entity_id": "e_gen", "field_key": "applicant.gender", "decision": "LINK"},
+    ]
+    out, _report, warnings = build_output(record, relations, mapper, prefer_dmy=True)
+    assert out.note.issue_date == ["07/05/2026"]
+    assert out.note.sender_organization == ["Embassy of the United Arab Emirates"]
+    assert out.applicants[0].date_of_birth == ["05/11/1995"]
+    assert out.applicants[0].passport_issue_date == ["28/02/2024"]
+    assert out.applicants[0].passport_expiration == ["27/02/2029"]
+    assert out.applicants[0].nationality == ["ARE"]
+    assert out.applicants[0].gender == ["M"]
+    assert not any("DATE_UNRESOLVED" in w or "CATALOG_UNMAPPED" in w for w in warnings)
+
+    grounded = build_grounded_output(record, relations, mapper, prefer_dmy=True)
+    # Union bbox of both lines: [100, 200, 170, 224] U [105, 228, 160, 250] = [100, 200, 170, 250]
+    assert grounded.applicants[0].date_of_birth[0].bbox == [100, 200, 170, 250]

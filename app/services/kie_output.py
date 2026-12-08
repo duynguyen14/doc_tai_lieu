@@ -7,6 +7,10 @@ import unicodedata
 from datetime import date
 
 from app.schemas.production_extraction import (
+    GroundedBusinessApplicant,
+    GroundedBusinessNote,
+    GroundedBusinessOutput,
+    GroundedFieldValue,
     MultiValueBusinessApplicant,
     MultiValueBusinessNote,
     MultiValueBusinessOutput,
@@ -54,6 +58,7 @@ CODE_FIELDS = {
     "request_type_code",
 }
 DATE_FIELDS = {
+    "issue_date",
     "date_of_birth",
     "passport_issue_date",
     "passport_expiration",
@@ -73,62 +78,189 @@ def person_candidates(record):
     return resolve_identities(record).people
 
 
-def date_candidates(value):
-    """Only normalize explicit complete dates. Preserve ambiguous day/month alternatives."""
+def format_dmy(y: int | str, m: int | str, d: int | str) -> str | None:
+    try:
+        return date(int(y), int(m), int(d)).strftime("%d/%m/%Y")
+    except ValueError:
+        return None
+
+
+def date_candidates(value, *, prefer_dmy: bool = True):
+    """Parse explicit complete dates. Prioritizes dd/MM/yyyy and outputs dd/MM/yyyy."""
+    if not value:
+        return []
     normalized = "".join(
-        c for c in unicodedata.normalize("NFKD", value.casefold()) if not unicodedata.combining(c)
+        c for c in unicodedata.normalize("NFKD", str(value).casefold()) if not unicodedata.combining(c)
     )
     out = []
 
     def add(y, m, d):
-        try:
-            v = date(int(y), int(m), int(d)).isoformat()
-        except ValueError:
-            return
-        if v not in out:
-            out.append(v)
+        formatted = format_dmy(y, m, d)
+        if formatted and formatted not in out:
+            out.append(formatted)
 
-    for y, m, d in re.findall(r"\b(\d{4})\s*-\s*(\d{1,2})\s*-\s*(\d{1,2})\b", normalized):
-        add(y, m, d)
-    for d, m, y in re.findall(
-        r"(?<!\d)(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{4})(?!\d)", normalized
+    # 1. Numeric dd/MM/yyyy (or dd-MM-yyyy / dd.MM.yyyy, or stitched 'dd/MM yyyy') prioritized first
+    for p1, p2, y in re.findall(
+        r"(?<!\d)(\d{1,2})\s*[/.-]\s*(\d{1,2})(?:\s*[/.-]\s*|\s+)((?:19|20)\d{2}|\d{4})(?!\d)",
+        normalized,
     ):
-        add(y, m, d)
-        if int(d) <= 12 and int(m) <= 12 and d != m:
-            add(y, d, m)
-    months = {
-        name: i
-        for i, names in enumerate(
-            [
-                ["january", "janvier", "jan"],
-                ["february", "fevrier", "feb"],
-                ["march", "mars", "mar"],
-                ["april", "avril", "apr"],
-                ["may", "mai"],
-                ["june", "juin", "jun"],
-                ["july", "juillet", "jul"],
-                ["august", "aout", "aug"],
-                ["september", "septembre", "sep"],
-                ["october", "octobre", "oct"],
-                ["november", "novembre", "nov"],
-                ["december", "decembre", "dec"],
-            ],
-            1,
-        )
-        for name in names
-    }
-    for d, m, y in re.findall(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+)[,\s]+(\d{4})\b", normalized):
-        if m in months:
-            add(y, months[m], d)
-    for m, d, y in re.findall(r"\b([a-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?[,\s]+(\d{4})\b", normalized):
-        if m in months:
-            add(y, months[m], d)
-    for d, m, y in re.findall(r"(\d{1,2})\s+thang\s+(\d{1,2})\s+nam\s+(\d{4})", normalized):
-        add(y, m, d)
+        dmy_ok = format_dmy(y, p2, p1)
+        if prefer_dmy:
+            if dmy_ok:
+                if dmy_ok not in out:
+                    out.append(dmy_ok)
+            else:
+                # Fallback to MM/dd/yyyy only when dd/MM/yyyy is invalid (e.g. 08/25/2027)
+                add(y, p1, p2)
+        else:
+            if dmy_ok and dmy_ok not in out:
+                out.append(dmy_ok)
+            if int(p1) <= 12 and int(p2) <= 12 and p1 != p2:
+                add(y, p1, p2)
+
+    # 2. ISO yyyy-MM-dd (only if not already parsed)
+    if not out:
+        for y, m, d in re.findall(r"\b(\d{4})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{1,2})\b", normalized):
+            add(y, m, d)
+
+    # 3. Textual months (English / French / Vietnamese)
+    if not out:
+        months = {
+            name: i
+            for i, names in enumerate(
+                [
+                    ["january", "janvier", "jan"],
+                    ["february", "fevrier", "feb"],
+                    ["march", "mars", "mar"],
+                    ["april", "avril", "apr"],
+                    ["may", "mai"],
+                    ["june", "juin", "jun"],
+                    ["july", "juillet", "jul"],
+                    ["august", "aout", "aug"],
+                    ["september", "septembre", "sep", "sept"],
+                    ["october", "octobre", "oct"],
+                    ["november", "novembre", "nov"],
+                    ["december", "decembre", "dec"],
+                ],
+                1,
+            )
+            for name in names
+        }
+        for d, m, y in re.findall(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+)[,\s]+(\d{4})\b", normalized):
+            if m in months:
+                add(y, months[m], d)
+        for m, d, y in re.findall(r"\b([a-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?[,\s]+(\d{4})\b", normalized):
+            if m in months:
+                add(y, months[m], d)
+        for d, m, y in re.findall(r"(\d{1,2})\s+thang\s+(\d{1,2})\s+nam\s+(\d{4})", normalized):
+            add(y, m, d)
     return out
 
 
-def build_output(record, relations, mapper):
+def unproject_bbox_to_original(
+    bbox: list[int] | tuple[int, int, int, int],
+    *,
+    original_width: int,
+    original_height: int,
+    rotation_angle: int = 0,
+    crop_box: list[int] | tuple[int, int, int, int] | None = None,
+    scale: float = 1.0,
+) -> list[int]:
+    """Map a bbox from processed OCR space (scaled -> cropped -> rotated) back to original PDF page pixels."""
+    x1, y1, x2, y2 = (float(v) for v in bbox)
+    eff_scale = float(scale) if scale and scale > 0 else 1.0
+    x1 /= eff_scale
+    y1 /= eff_scale
+    x2 /= eff_scale
+    y2 /= eff_scale
+
+    if crop_box is not None and len(crop_box) == 4:
+        cx1, cy1 = float(crop_box[0]), float(crop_box[1])
+        x1 += cx1
+        y1 += cy1
+        x2 += cx1
+        y2 += cy1
+
+    w = int(original_width)
+    h = int(original_height)
+    angle = int(rotation_angle) % 360
+    # Inverse of PIL.Image.rotate(angle, expand=True) (counter-clockwise).
+    if angle == 90:
+        ox1, oy1, ox2, oy2 = w - y2, x1, w - y1, x2
+    elif angle == 180:
+        ox1, oy1, ox2, oy2 = w - x2, h - y2, w - x1, h - y1
+    elif angle == 270:
+        ox1, oy1, ox2, oy2 = y1, h - x2, y2, h - x1
+    else:
+        ox1, oy1, ox2, oy2 = x1, y1, x2, y2
+
+    ix1 = max(0, min(w - 1, int(round(min(ox1, ox2)))))
+    iy1 = max(0, min(h - 1, int(round(min(oy1, oy2)))))
+    ix2 = max(ix1 + 1, min(w, int(round(max(ox1, ox2)))))
+    iy2 = max(iy1 + 1, min(h, int(round(max(oy1, oy2)))))
+    return [ix1, iy1, ix2, iy2]
+
+
+def _entity_location(record: dict, entity: dict) -> tuple[int | None, list[int] | None, int | None, int | None]:
+    pages = {p["page_id"]: p for p in record.get("input", {}).get("pages", [])}
+    spans = entity.get("ocr_spans") or []
+    if not spans:
+        return None, None, None, None
+    page_id = spans[0].get("page_id")
+    page = pages.get(page_id)
+    if page is None:
+        return None, None, None, None
+    # Extract integer page_number from page_id ("page_2") or case_page_order
+    page_num = None
+    if isinstance(page_id, str) and page_id.startswith("page_"):
+        try:
+            page_num = int(page_id.split("_", 1)[1])
+        except ValueError:
+            page_num = None
+    if page_num is None:
+        page_num = int(page.get("case_page_order", 1))
+    tok_map = {t["ocr_review_token_id"]: t for t in page.get("tokens", [])}
+    boxes = []
+    for sp in spans:
+        if sp.get("page_id") != page_id:
+            continue
+        tok = tok_map.get(sp.get("ocr_review_token_id"))
+        if not tok:
+            continue
+        x1, y1, x2, y2 = tok["bbox"]
+        length = max(1, len(tok.get("text", "")))
+        s0 = max(0, min(length, int(sp.get("start", 0))))
+        s1 = max(s0 + 1, min(length, int(sp.get("end", length))))
+        bx1 = round(x1 + (x2 - x1) * s0 / length)
+        bx2 = round(x1 + (x2 - x1) * s1 / length)
+        boxes.append((min(bx1, bx2), int(y1), max(bx1, bx2), int(y2)))
+    if not boxes:
+        return page_num, None, None, None
+    bbox = [
+        min(b[0] for b in boxes),
+        min(b[1] for b in boxes),
+        max(b[2] for b in boxes),
+        max(b[3] for b in boxes),
+    ]
+    img = page.get("ocr_image") or {}
+    transform = page.get("page_transform")
+    if isinstance(transform, dict):
+        orig_w = transform.get("original_width") or img.get("width")
+        orig_h = transform.get("original_height") or img.get("height")
+        if orig_w and orig_h:
+            orig_bbox = unproject_bbox_to_original(
+                bbox,
+                original_width=int(orig_w),
+                original_height=int(orig_h),
+                rotation_angle=int(transform.get("rotation_angle", 0) or 0),
+                crop_box=transform.get("crop_box"),
+                scale=float(transform.get("scale", 1.0) or 1.0),
+            )
+            return page_num, orig_bbox, int(orig_w), int(orig_h)
+    return page_num, bbox, img.get("width"), img.get("height")
+
+
+def build_output(record, relations, mapper, *, prefer_dmy: bool = True):
     entities = {e["entity_id"]: e for e in record["annotation"]["entities"]}
     people = [s for s in record["annotation"]["subjects"] if s["kind"] == "APPLICANT"]
     output = MultiValueBusinessOutput(
@@ -159,8 +291,12 @@ def build_output(record, relations, mapper):
             decision = mapper.map_decision(field, raw, index)
             entries.append(decision.as_dict())
             if decision.status == "UNMAPPED":
-                warnings.append(f"CATALOG_UNMAPPED: {field}={raw!r} for candidate {index}.")
-            if decision.status == "AMBIGUOUS":
+                if field == "sender_organization" and raw:
+                    values = [raw]
+                else:
+                    warnings.append(f"CATALOG_UNMAPPED: {field}={raw!r} for candidate {index}.")
+                    values = []
+            elif decision.status == "AMBIGUOUS":
                 warnings.append(
                     f"CATALOG_AMBIGUOUS: {field}={raw!r} for candidate {index}; "
                     "all plausible codes retained."
@@ -169,7 +305,7 @@ def build_output(record, relations, mapper):
             else:
                 values = [decision.canonical_value] if decision.canonical_value else []
         elif field in DATE_FIELDS:
-            values = date_candidates(raw)
+            values = date_candidates(raw, prefer_dmy=prefer_dmy)
             if not values:
                 warnings.append(f"DATE_UNRESOLVED: {field}={raw!r} for candidate {index}.")
             if len(values) > 1:
@@ -195,3 +331,101 @@ def build_output(record, relations, mapper):
         unmapped_count=sum(e["status"] == "UNMAPPED" for e in entries),
     )
     return output, report, list(dict.fromkeys(warnings))
+
+
+def build_grounded_output(
+    record,
+    relations,
+    mapper,
+    *,
+    prefer_dmy: bool = True,
+    engine: str = "ser_re",
+    warnings: list[str] | None = None,
+) -> GroundedBusinessOutput:
+    """Build grounded output where every extracted value carries its page number & pixel bbox."""
+    entities = {e["entity_id"]: e for e in record["annotation"]["entities"]}
+    people = [s for s in record["annotation"]["subjects"] if s["kind"] == "APPLICANT"]
+    grounded = GroundedBusinessOutput(
+        note=GroundedBusinessNote(),
+        applicants=[GroundedBusinessApplicant() for _ in people],
+        engine=engine,
+        fallback_used=False,
+        warnings=list(warnings or []),
+    )
+    destinations = {
+        s["subject_id"]: (i, a)
+        for i, (s, a) in enumerate(zip(people, grounded.applicants, strict=True), 1)
+    }
+    for relation in relations:
+        if relation["decision"] != "LINK":
+            continue
+        scope, field = relation["field_key"].split(".", 1)
+        if scope == "note":
+            index, destination = None, grounded.note
+        else:
+            index, destination = destinations[relation["subject_id"]]
+        if field not in type(destination).model_fields:
+            continue
+        ent = entities[relation["entity_id"]]
+        raw = literal(ent)
+        if field in CODE_FIELDS:
+            decision = mapper.map_decision(field, raw, index)
+            if decision.status == "UNMAPPED" and field == "sender_organization" and raw:
+                values = [raw]
+            elif decision.status == "AMBIGUOUS":
+                values = [item["code"] for item in decision.candidates]
+            else:
+                values = [decision.canonical_value] if decision.canonical_value else []
+        elif field in DATE_FIELDS:
+            values = date_candidates(raw, prefer_dmy=prefer_dmy)
+        else:
+            values = [raw] if raw else []
+        if not values:
+            continue
+        page_num, bbox, pw, ph = _entity_location(record, ent)
+        target = getattr(destination, field)
+        for val in values:
+            item = GroundedFieldValue(
+                value=val,
+                raw_text=raw,
+                page=page_num,
+                bbox=bbox,
+                page_width=pw,
+                page_height=ph,
+            )
+            if not any(
+                existing.value == item.value
+                and existing.page == item.page
+                and existing.bbox == item.bbox
+                for existing in target
+            ):
+                target.append(item)
+    return grounded
+
+
+def grounded_from_multi_value(
+    output: MultiValueBusinessOutput,
+    *,
+    engine: str,
+    fallback_used: bool = False,
+    warnings: list[str] | None = None,
+) -> GroundedBusinessOutput:
+    """Wrap a non-grounded MultiValueBusinessOutput (e.g. LLM fallback) into GroundedBusinessOutput."""
+    note_kwargs = {}
+    for field in GroundedBusinessNote.model_fields:
+        vals = [v for v in getattr(output.note, field) if v is not None]
+        note_kwargs[field] = [GroundedFieldValue(value=v, raw_text=v) for v in vals]
+    apps = []
+    for app in output.applicants:
+        app_kwargs = {}
+        for field in GroundedBusinessApplicant.model_fields:
+            vals = [v for v in getattr(app, field) if v is not None]
+            app_kwargs[field] = [GroundedFieldValue(value=v, raw_text=v) for v in vals]
+        apps.append(GroundedBusinessApplicant(**app_kwargs))
+    return GroundedBusinessOutput(
+        note=GroundedBusinessNote(**note_kwargs),
+        applicants=apps,
+        engine=engine,
+        fallback_used=fallback_used,
+        warnings=list(warnings or []),
+    )

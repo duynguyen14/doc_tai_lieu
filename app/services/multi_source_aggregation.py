@@ -120,6 +120,7 @@ def build_multi_source_output(
     *,
     base_output: MultiValueBusinessOutput | None = None,
     allow_name_birth_matching: bool = True,
+    format_dates_dmy: bool = False,
 ) -> MultiValueBusinessOutput:
     note = mapped_target.get("n")
     note = note if isinstance(note, dict) else {}
@@ -165,12 +166,20 @@ def build_multi_source_output(
             "passport_type", document_code or None
         )
 
+        from app.services.kie_output import date_candidates
+
+        def _fmt_date(val: str | None) -> str | None:
+            if not val or not format_dates_dmy:
+                return val
+            cands = date_candidates(val, prefer_dmy=True)
+            return cands[0] if cands else val
+
         _add_value(applicant.full_name, full_name)
-        _add_value(applicant.date_of_birth, birth_date)
+        _add_value(applicant.date_of_birth, _fmt_date(birth_date))
         _add_value(applicant.gender, gender)
         _add_value(applicant.nationality, nationality)
         _add_value(applicant.passport_number, passport_number)
         _add_value(applicant.passport_type, passport_type)
-        _add_value(applicant.passport_expiration, fields.get("expiry_date"))
+        _add_value(applicant.passport_expiration, _fmt_date(fields.get("expiry_date")))
 
     return output

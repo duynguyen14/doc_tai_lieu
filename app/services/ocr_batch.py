@@ -24,6 +24,8 @@ class InMemoryBatchOcrResult:
     inference_time_ms: float
     images_by_page: list[bytes] | None = None
     image_sizes_by_page: list[tuple[int, int]] | None = None
+    crop_boxes_by_page: list[tuple[int, int, int, int]] | None = None
+    scales_by_page: list[float] | None = None
 
 
 def recognize_pages_in_memory(
@@ -97,6 +99,8 @@ def recognize_pages_in_memory(
             inference_time_ms=inference_time_ms,
             images_by_page=[_png(item.image) for item in prepared] if capture_images else None,
             image_sizes_by_page=[item.image.size for item in prepared] if capture_images else None,
+            crop_boxes_by_page=[getattr(item, "crop_box", None) for item in prepared] if capture_images else None,
+            scales_by_page=[float(getattr(item, "scale", 1.0)) for item in prepared] if capture_images else None,
         )
     finally:
         for item in prepared:

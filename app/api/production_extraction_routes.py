@@ -13,6 +13,7 @@ from starlette.datastructures import UploadFile
 from starlette.concurrency import run_in_threadpool
 
 from app.schemas.production_extraction import (
+    GroundedBusinessOutput,
     MultiValueBusinessApplicant,
     MultiValueBusinessNote,
     MultiValueBusinessOutput,
@@ -249,7 +250,7 @@ async def create_document_extraction(
             applicants=[
                 MultiValueBusinessApplicant(
                     **{
-                        field: [getattr(item, field)]
+                        field: [getattr(item, field, None)]
                         for field in MultiValueBusinessApplicant.model_fields
                     }
                 )
@@ -257,6 +258,25 @@ async def create_document_extraction(
             ],
         )
     return result.multi_source_output
+
+
+@router.post("/grounded", response_model=GroundedBusinessOutput)
+async def create_document_extraction_grounded(
+    request: Request,
+) -> GroundedBusinessOutput | Response:
+    if not _verify_api_key(request):
+        return Response(status_code=status.HTTP_401_UNAUTHORIZED)
+    result = await _run_extraction_pipeline(request)
+    if result.grounded_output is not None:
+        return result.grounded_output
+    from app.services.kie_output import grounded_from_multi_value
+
+    base = result.multi_source_output or MultiValueBusinessOutput(
+        note=MultiValueBusinessNote(), applicants=[]
+    )
+    return grounded_from_multi_value(
+        base, engine=result.engine, fallback_used=False, warnings=result.warnings
+    )
 
 
 @router.post("/debug", response_model=ProductionExtractionResponse)

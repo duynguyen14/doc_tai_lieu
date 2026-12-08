@@ -127,12 +127,26 @@ class Settings(BaseSettings):
     cpu_student_interop_threads: int = Field(default=1, ge=1, le=16)
     cpu_extraction_engine: Literal["llm", "ser_re"] = "llm"
     cpu_ser_model_dir: Path = Path("models/kie/ser")
+    cpu_ser_engine: Literal["pytorch", "openvino"] = "pytorch"
+    cpu_ser_openvino_xml: Path | None = None
     cpu_re_model_dir: Path = Path("models/kie/re")
+    cpu_role_model_dir: Path | None = None
+    cpu_role_threshold: float | None = Field(default=None, ge=0.0, le=1.0)
     cpu_kie_threads: int = Field(default=4, ge=1, le=128)
+    cpu_ser_threads: int | None = Field(default=None, ge=1, le=128)
+    cpu_re_threads: int | None = Field(default=None, ge=1, le=128)
+    cpu_role_threads: int | None = Field(default=None, ge=1, le=128)
+    cpu_kie_interop_threads: int = Field(default=1, ge=1, le=16)
+    cpu_kie_cpu_cores: str | None = None
     cpu_kie_re_batch_size: int = Field(default=8, ge=1, le=64)
     cpu_kie_entity_min_confidence: float = Field(default=0.5, ge=0., le=1.)
     cpu_kie_max_person_candidates: int = Field(default=64, ge=1, le=256)
     cpu_kie_max_relation_candidates: int = Field(default=20000, ge=1, le=100000)
+    cpu_date_prefer_dmy: bool = True
+    cpu_kie_llm_fallback_enabled: bool = False
+    cpu_kie_llm_fallback_on_unresolved: bool = True
+    cpu_kie_llm_fallback_on_no_applicant: bool = True
+    cpu_kie_llm_fallback_on_mrz_mismatch: bool = True
     cpu_ocr_engine: Literal["paddle", "onnxruntime", "openvino"] = "paddle"
     cpu_ocr_detector_threads: int = Field(default=16, ge=1, le=128)
     cpu_ocr_recognizer_threads: int = Field(default=4, ge=1, le=128)
@@ -168,6 +182,9 @@ class Settings(BaseSettings):
     cpu_api_port: int = Field(default=18002, ge=1, le=65535)
     cpu_ocr_port: int = Field(default=18001, ge=1, le=65535)
     cpu_mrz_port: int = Field(default=18007, ge=1, le=65535)
+    cpu_api_workers: int = Field(default=1, ge=1, le=8)
+    cpu_ocr_workers: int = Field(default=1, ge=1, le=8)
+    cpu_queue_wait_timeout_seconds: float = Field(default=0.0, ge=0.0, le=3600.0)
     cpu_startup_timeout_seconds: int = Field(default=600, ge=1, le=3600)
 
     @model_validator(mode="after")
