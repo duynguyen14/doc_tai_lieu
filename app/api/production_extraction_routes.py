@@ -15,6 +15,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.schemas.production_extraction import (
     DocumentPageClassificationSummary,
+    FieldExtractResponse,
     GroundedBusinessOutput,
     MultiValueBusinessApplicant,
     MultiValueBusinessNote,
@@ -360,5 +361,106 @@ async def create_document_extraction_debug(
     if not _verify_api_key(request):
         return Response(status_code=status.HTTP_401_UNAUTHORIZED)
     return await _run_extraction_pipeline(request)
+
+
+ocr_router = APIRouter(prefix="/ocr", tags=["field-ocr"])
+
+
+async def _extract_image_bytes_and_field(
+    request: Request, max_bytes: int, max_mb: int
+) -> tuple[bytes, str | None]:
+    content_type = (request.headers.get("content-type") or "").lower()
+    if "application/json" in content_type:
+        try:
+            body: Any = await request.json()
+        except Exception as exc:
+            raise DocumentValidationError("Invalid JSON request body.") from exc
+        if not isinstance(body, dict):
+            raise DocumentValidationError("JSON body must be an object.")
+        raw_b64 = (
+            body.get("image_base64")
+            or body.get("file_base64")
+            or body.get("base64")
+            or body.get("file")
+            or body.get("data")
+        )
+        if not isinstance(raw_b64, str) or not raw_b64.strip():
+            raise DocumentValidationError(
+                "Missing base64 image field ('image_base64', 'file_base64', or 'base64')."
+            )
+        img_bytes = _decode_base64_pdf(raw_b64)
+        if len(img_bytes) > max_bytes:
+            raise DocumentValidationError(f"File exceeds the {max_mb} MB limit.")
+        field_val = body.get("field")
+        field_str = str(field_val).strip() if field_val is not None and str(field_val).strip() else None
+        return img_bytes, field_str
+
+    if "multipart/form-data" in content_type:
+        form = await request.form()
+        try:
+            field_val = form.get("field")
+            field_str = str(field_val).strip() if field_val is not None and str(field_val).strip() else None
+            for key in ("file", "image", "upload"):
+                item = form.get(key)
+                if isinstance(item, UploadFile):
+                    img_bytes = await item.read()
+                    if len(img_bytes) > max_bytes:
+                        raise DocumentValidationError(f"File exceeds the {max_mb} MB limit.")
+                    return img_bytes, field_str
+            for key in ("image_base64", "file_base64", "base64"):
+                val = form.get(key)
+                if isinstance(val, str) and val.strip():
+                    img_bytes = _decode_base64_pdf(val)
+                    if len(img_bytes) > max_bytes:
+                        raise DocumentValidationError(f"File exceeds the {max_mb} MB limit.")
+                    return img_bytes, field_str
+            raise DocumentValidationError("Multipart form must include an image 'file' or 'image_base64'.")
+        finally:
+            await form.close()
+
+    raise DocumentValidationError("Content-Type must be application/json or multipart/form-data.")
+
+
+@ocr_router.post("/field-extract", response_model=FieldExtractResponse)
+async def extract_single_field_ocr(
+    request: Request,
+) -> FieldExtractResponse | Response:
+    if not _verify_api_key(request):
+        return Response(status_code=status.HTTP_401_UNAUTHORIZED)
+    service = _service(request)
+    readiness = await run_in_threadpool(service.readiness)
+    if not readiness.enabled:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Production extraction is disabled by configuration.",
+        )
+    if not readiness.ready:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=readiness.error or "Production models are not ready.",
+        )
+    settings = request.app.state.settings
+    try:
+        img_bytes, field_name = await _extract_image_bytes_and_field(
+            request,
+            max_bytes=settings.max_file_size_bytes,
+            max_mb=settings.max_file_size_mb,
+        )
+        if not img_bytes:
+            raise DocumentValidationError("The uploaded image is empty.")
+        return await run_in_threadpool(
+            service.extract_field_from_image,
+            image_bytes=img_bytes,
+            field=field_name,
+        )
+    except DocumentValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except ProductionExtractionError as exc:
+        code = (
+            status.HTTP_429_TOO_MANY_REQUESTS
+            if "worker is busy" in str(exc)
+            else status.HTTP_502_BAD_GATEWAY
+        )
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
 
 

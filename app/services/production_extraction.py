@@ -620,3 +620,98 @@ class ProductionExtractionService:
             return self._extract_split_locked(pdf_path=pdf_path, filename=filename, sha256=sha256)
         finally:
             self._lock.release()
+
+    def extract_field_from_image(
+        self, *, image_bytes: bytes, field: str | None = None
+    ):
+        """OCR a single cropped/full image and optionally normalize/map it by field catalog."""
+        import re
+        from app.schemas.production_extraction import (
+            FieldExtractResponse,
+            InternalImageOcrResponse,
+        )
+        from app.services.kie_output import (
+            CODE_FIELDS,
+            DATE_FIELDS,
+            date_candidates,
+            normalize_full_name,
+        )
+
+        if not self._ready:
+            raise ProductionExtractionError(self._error or "CPU models are not ready.")
+        if self._http_client is None:
+            raise ProductionExtractionError("OCR HTTP client has not been initialized.")
+
+        started = time.perf_counter()
+        try:
+            response = self._http_client.post(
+                f"{self.settings.production_ocr_service_base_url}/image-text",
+                files={"file": ("crop.png", image_bytes, "application/octet-stream")},
+            )
+        except httpx.HTTPError as exc:
+            raise ProductionExtractionError(f"OCR service request failed: {exc}") from exc
+        if response.status_code == 429:
+            raise ProductionExtractionError(
+                "The OCR CPU worker is busy. Retry this request shortly."
+            )
+        if response.is_error:
+            try:
+                detail = response.json().get("detail")
+            except (TypeError, ValueError):
+                detail = response.text
+            raise ProductionExtractionError(
+                f"OCR service returned HTTP {response.status_code}: "
+                f"{detail or 'unknown error'}"
+            )
+        ocr_res = InternalImageOcrResponse.model_validate(response.json())
+        raw_text = " ".join((ocr_res.raw_text or "").split()).strip()
+        field_key = (field or "").strip().lower() or None
+        if field_key and "." in field_key:
+            field_key = field_key.split(".", 1)[1].strip() or None
+
+        value: str | None = raw_text or None
+        mapping_status = "NOT_APPLICABLE"
+        candidates: list[str] = []
+
+        if field_key and raw_text:
+            if field_key in CODE_FIELDS and self._catalog_mapper is not None:
+                decision = self._catalog_mapper.map_decision(field_key, raw_text, 1)
+                if decision.status == "UNMAPPED":
+                    value = raw_text
+                    mapping_status = "UNMAPPED"
+                elif decision.status == "AMBIGUOUS":
+                    candidates = [item["code"] for item in decision.candidates if item.get("code")]
+                    value = candidates[0] if candidates else raw_text
+                    mapping_status = "AMBIGUOUS"
+                elif decision.canonical_value:
+                    value = decision.canonical_value
+                    mapping_status = "MAPPED"
+                else:
+                    value = raw_text
+                    mapping_status = "UNMAPPED"
+            elif field_key in DATE_FIELDS:
+                cands = date_candidates(raw_text, prefer_dmy=self.settings.cpu_date_prefer_dmy)
+                if cands:
+                    value = cands[0]
+                    candidates = cands[1:]
+                    mapping_status = "NORMALIZED"
+                else:
+                    value = raw_text
+                    mapping_status = "UNMAPPED"
+            elif field_key == "full_name":
+                value = normalize_full_name(raw_text) or raw_text
+                mapping_status = "NORMALIZED"
+            elif field_key == "passport_number":
+                cleaned_pp = re.sub(r"[^A-Z0-9]", "", raw_text.upper())
+                value = cleaned_pp or raw_text
+                mapping_status = "NORMALIZED"
+
+        return FieldExtractResponse(
+            field=field_key,
+            raw_text=raw_text,
+            value=value,
+            mapping_status=mapping_status,
+            confidence=ocr_res.confidence,
+            candidates=candidates,
+            elapsed_ms=round((time.perf_counter() - started) * 1000.0, 1),
+        )

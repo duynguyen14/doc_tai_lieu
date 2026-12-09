@@ -1083,3 +1083,68 @@ class ProductionOcrService:
         finally:
             selected.image.close()
         return tokens
+
+    def ocr_image_bytes(self, image_bytes: bytes):
+        """Fast single-image OCR (for cropped fields) skipping classifier, orientation, and MRZ."""
+        import io
+        from PIL import Image, ImageOps
+        from app.schemas.production_extraction import InternalImageOcrResponse
+
+        if not self._ready or self._ocr is None:
+            raise ProductionExtractionError(
+                self._error or "Production OCR models are not loaded yet."
+            )
+        if not self._acquire_worker_lock():
+            raise ProductionExtractionError(
+                "The OCR CPU worker is busy. Retry this request shortly."
+            )
+        started = time.perf_counter()
+        try:
+            try:
+                raw_img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+            except Exception as exc:
+                raise DocumentValidationError(f"Invalid image content: {exc}") from exc
+            try:
+                w, h = raw_img.size
+                # Upscale very small single-line crops so detector/recognizer stay accurate
+                if h < 48 and h > 0:
+                    scale = min(3.0, 48.0 / float(h))
+                    work_img = raw_img.resize(
+                        (max(1, int(round(w * scale))), max(1, int(round(h * scale)))),
+                        Image.Resampling.BICUBIC,
+                    )
+                else:
+                    work_img = raw_img
+                # Add white border so edge characters are never clipped by detector
+                padded = ImageOps.expand(work_img, border=16, fill=(255, 255, 255))
+                if work_img is not raw_img:
+                    work_img.close()
+                try:
+                    tokens = self._ocr.predict_image(padded)
+                finally:
+                    padded.close()
+            finally:
+                raw_img.close()
+
+            ordered = sorted(
+                tokens,
+                key=lambda t: (
+                    round(((t.bbox[1] + t.bbox[3]) / 2.0) / max(10.0, (t.bbox[3] - t.bbox[1]) * 0.6)),
+                    t.bbox[0],
+                ),
+            )
+            texts = [" ".join(str(t.text).split()) for t in ordered if str(t.text).strip()]
+            raw_text = " ".join(texts).strip()
+            avg_conf = (
+                sum(float(t.confidence) for t in ordered) / len(ordered)
+                if ordered
+                else 0.0
+            )
+            return InternalImageOcrResponse(
+                raw_text=raw_text,
+                confidence=round(avg_conf, 4),
+                token_count=len(ordered),
+                elapsed_ms=round((time.perf_counter() - started) * 1000.0, 1),
+            )
+        finally:
+            self._lock.release()

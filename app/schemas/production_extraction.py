@@ -320,3 +320,21 @@ class ProductionExtractionResponse(BaseModel):
     engine: str = "llm"
     engine_debug: dict[str, Any] | None = None
 
+
+class InternalImageOcrResponse(BaseModel):
+    raw_text: str = ""
+    confidence: float = 0.0
+    token_count: int = 0
+    elapsed_ms: float = 0.0
+
+
+class FieldExtractResponse(BaseModel):
+    field: str | None = None
+    raw_text: str = ""
+    value: str | None = None
+    mapping_status: str = "NOT_APPLICABLE"
+    confidence: float = 0.0
+    candidates: list[str] = Field(default_factory=list)
+    elapsed_ms: float = 0.0
+
+

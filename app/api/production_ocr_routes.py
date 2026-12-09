@@ -8,6 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile, status
 
 from app.schemas.production_extraction import (
+    InternalImageOcrResponse,
     ProductionOcrResponse,
     ProductionPageClassificationResponse,
     ProductionReadinessResponse,
@@ -146,6 +147,46 @@ def reconstruct_document_text(
                 sha256=digest.hexdigest(),
                 **({"include_kie_inputs": True} if include_kie_inputs else {}),
             )
+    except DocumentValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except ProductionExtractionError as exc:
+        code = (
+            status.HTTP_429_TOO_MANY_REQUESTS
+            if "worker is busy" in str(exc)
+            else status.HTTP_502_BAD_GATEWAY
+        )
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+    finally:
+        file.file.close()
+
+
+@router.post("/image-text", response_model=InternalImageOcrResponse)
+def ocr_single_image_text(
+    request: Request,
+    file: Annotated[UploadFile, File(description="Cropped or full image (PNG/JPG/WEBP)")],
+) -> InternalImageOcrResponse:
+    service = _service(request)
+    readiness = service.readiness()
+    if not readiness.enabled:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Production OCR service is disabled by configuration.",
+        )
+    if not readiness.ready:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=readiness.error or "Production OCR models are not ready.",
+        )
+    settings = request.app.state.settings
+    try:
+        raw_bytes = file.file.read(settings.max_file_size_bytes + 1)
+        if not raw_bytes:
+            raise DocumentValidationError("The uploaded image is empty.")
+        if len(raw_bytes) > settings.max_file_size_bytes:
+            raise DocumentValidationError(
+                f"File exceeds the {settings.max_file_size_mb} MB limit."
+            )
+        return service.ocr_image_bytes(raw_bytes)
     except DocumentValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except ProductionExtractionError as exc:

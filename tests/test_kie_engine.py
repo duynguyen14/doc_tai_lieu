@@ -401,6 +401,7 @@ def test_ser_re_public_and_debug_contracts_hide_private_images(tmp_path):
         "/api/v1/document-extractions",
         "/api/v1/document-extractions/grounded",
         "/api/v1/document-extractions/debug",
+        "/api/v1/ocr/field-extract",
     }
 
 
