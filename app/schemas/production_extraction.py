@@ -5,6 +5,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.teacher_extraction import CompactDocumentExtraction
+from app.schemas.visa_form_reading import VisaFormPageReading
 
 
 class ProductionModelStatus(BaseModel):
@@ -143,6 +144,7 @@ class ProductionOcrResponse(BaseModel):
     page_count: int = Field(ge=1)
     reconstructed_text: str
     passport_results: list[PassportMrzPageResult] = Field(default_factory=list)
+    visa_form_results: list[VisaFormPageReading] = Field(default_factory=list)
     pages: list[ProductionPageResult]
     timings: ProductionOcrTiming
     warnings: list[str] = Field(default_factory=list)
@@ -313,6 +315,7 @@ class ProductionExtractionResponse(BaseModel):
     multi_source_output: MultiValueBusinessOutput | None = None
     grounded_output: GroundedBusinessOutput | None = None
     passport_results: list[PassportMrzPageResult] = Field(default_factory=list)
+    visa_form_results: list[VisaFormPageReading] = Field(default_factory=list)
     reconstructed_text: str | None = None
     pages: list[ProductionPageResult]
     timings: ProductionTiming

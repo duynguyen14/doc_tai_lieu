@@ -48,15 +48,16 @@ def test_passport_values_merge_by_exact_passport_and_are_catalog_codes() -> None
     assert output.note.note_number == ["HANOI-6582"]
     assert len(output.applicants) == 1
     applicant = output.applicants[0]
+    # Passport (MRZ) now has highest priority ahead of Note for identity & passport fields
     assert applicant.full_name == [
-        "THERESSSA JOANNE DE HAAN",
         "DE HAAN THERESSA JOANNE",
+        "THERESSSA JOANNE DE HAAN",
     ]
     assert applicant.gender == ["F"]
     assert applicant.nationality == ["CAN"]
     assert applicant.passport_type == ["P"]
     assert applicant.number_of_entries == ["MULTIPLE"]
-    assert applicant.passport_expiration == ["2027-12-15", "2027-12-16"]
+    assert applicant.passport_expiration == ["2027-12-16", "2027-12-15"]
 
 
 def test_unmatched_passport_is_returned_as_another_applicant_option() -> None:
@@ -199,3 +200,101 @@ def test_grounded_select_distinct_keeps_first_bbox_only() -> None:
     padded = build_grounded_output(record, relations, mapper, pad_x=15, pad_y=12)
     assert padded.applicants[0].gender[0].bbox == [0, 8, 65, 52]
     assert padded.note.sender_organization[0].bbox == [85, 0, 315, 42]
+
+
+def test_three_source_priority_order_passport_note_and_visa_form() -> None:
+    from app.schemas.production_extraction import (
+        GroundedBusinessApplicant,
+        GroundedBusinessNote,
+        GroundedBusinessOutput,
+        GroundedFieldValue,
+    )
+    from app.schemas.visa_form_reading import VisaFormFieldReading, VisaFormPageReading
+    from app.services.kie_output import merge_passport_into_grounded
+
+    mapper = BusinessCatalogMapper.from_path(Path("config/business_catalog.v1.json"))
+    # Note values
+    note_target = {
+        "n": {"no": "0635/26", "snd": "Embassy of USA", "rt": None},
+        "a": [
+            {
+                "nm": "CIARA SARAH NOTE",
+                "dob": "21/08/1988",
+                "sex": "F",
+                "nat": "USA",
+                "pp": "X00104975",
+                "pt": "P",
+                "pid": None,
+                "pex": "11/03/2029",
+                "vt": "NG4",
+                "ne": "SINGLE",
+                "in": "10/08/2026",
+                "out": "10/08/2027",
+            }
+        ],
+    }
+    # Passport MRZ values
+    mrz = PassportMrzPageResult(
+        page_number=15,
+        found=True,
+        checksum_pass=True,
+        fields={
+            "document_code": "P<",
+            "surname": "RICHARDS",
+            "given_names": "CIARA SARAH",
+            "document_number": "X00104975",
+            "nationality": "USA",
+            "birth_date": "1988-08-21",
+            "sex": "F",
+            "expiry_date": "2029-03-11",
+        },
+    )
+    # Visa Application Form values
+    visa_form = VisaFormPageReading(
+        page_number=14,
+        page_width=1654,
+        page_height=2339,
+        fields=[
+            VisaFormFieldReading(field_code="full_name", bbox=[100, 100, 400, 140], crop_bbox=[92, 92, 408, 148], detector_confidence=0.95, raw_text="CIARA FORM"),
+            VisaFormFieldReading(field_code="passport_number", bbox=[500, 100, 700, 140], crop_bbox=[492, 92, 708, 148], detector_confidence=0.95, raw_text="X00104975"),
+            VisaFormFieldReading(field_code="number_of_entries", bbox=[500, 200, 700, 240], crop_bbox=[492, 192, 708, 248], detector_confidence=0.92, raw_text="Multiple"),
+            VisaFormFieldReading(field_code="entry_date", bbox=[500, 250, 700, 290], crop_bbox=[492, 242, 708, 298], detector_confidence=0.92, raw_text="15/08/2026"),
+            VisaFormFieldReading(field_code="collection_place", bbox=[500, 350, 800, 390], crop_bbox=[492, 342, 808, 398], detector_confidence=0.91, raw_text="Embassy of Vietnam in Washington DC"),
+        ],
+    )
+
+    out = build_multi_source_output(
+        note_target, [mrz], mapper, visa_form_results=[visa_form], format_dates_dmy=True
+    )
+    assert len(out.applicants) == 1
+    app = out.applicants[0]
+    # Group 2 (Identity & Passport): Passport -> Note -> Visa Form
+    assert app.full_name == ["RICHARDS CIARA SARAH", "CIARA SARAH NOTE", "CIARA FORM"]
+    assert app.passport_number == ["X00104975"]
+    # Group 3 (Visa Request): Visa Form -> Note
+    assert app.number_of_entries == ["MULTIPLE", "SINGLE"]
+    assert app.entry_date == ["15/08/2026", "10/08/2026"]
+    assert app.proposed_place_of_visa_collection == ["Embassy of Vietnam in Washington DC"]
+
+    # Same priority order in Grounded output (+ YOLO bbox on visa form fields)
+    base_grounded = GroundedBusinessOutput(
+        note=GroundedBusinessNote(),
+        applicants=[
+            GroundedBusinessApplicant(
+                full_name=[GroundedFieldValue(value="CIARA SARAH NOTE", raw_text="Ciara Sarah Note", page=9, bbox=[10, 10, 100, 30])],
+                passport_number=[GroundedFieldValue(value="X00104975", raw_text="X00104975", page=9, bbox=[10, 50, 100, 70])],
+                entry_date=[GroundedFieldValue(value="10/08/2026", raw_text="10/08/2026", page=9, bbox=[10, 90, 100, 110])],
+            )
+        ],
+    )
+    merged_g = merge_passport_into_grounded(
+        base_grounded, [mrz], mapper, visa_form_results=[visa_form], format_dates_dmy=True, pad_x=10, pad_y=8
+    )
+    gapp = merged_g.applicants[0]
+    assert [x.value for x in gapp.full_name] == ["RICHARDS CIARA SARAH", "CIARA SARAH NOTE", "CIARA FORM"]
+    assert gapp.full_name[0].page == 15 and gapp.full_name[0].bbox is None  # Passport first
+    assert gapp.full_name[1].page == 9  # Note second
+    assert gapp.full_name[2].page == 14 and gapp.full_name[2].bbox == [90, 92, 410, 148]  # Visa Form third (padded)
+    assert [x.value for x in gapp.entry_date] == ["15/08/2026", "10/08/2026"]
+    assert gapp.entry_date[0].page == 14 and gapp.entry_date[0].bbox == [490, 242, 710, 298]  # Visa Form first!
+    assert gapp.entry_date[1].page == 9  # Note second!

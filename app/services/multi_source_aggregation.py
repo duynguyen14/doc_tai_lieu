@@ -9,10 +9,54 @@ from app.schemas.production_extraction import (
     MultiValueBusinessOutput,
     PassportMrzPageResult,
 )
+from app.schemas.visa_form_reading import VisaFormPageReading
 from app.services.business_catalog import (
     BusinessCatalogMapper,
     normalize_catalog_alias,
 )
+
+# Priority groups:
+# - Identity & passport fields: Passport (MRZ) -> Note -> Visa Application Form
+# - Visa request fields:        Visa Application Form -> Note
+IDENTITY_PASSPORT_FIELDS = frozenset(
+    {
+        "full_name",
+        "date_of_birth",
+        "gender",
+        "nationality",
+        "passport_number",
+        "passport_type",
+        "passport_issue_date",
+        "passport_expiration",
+    }
+)
+VISA_REQUEST_FIELDS = frozenset(
+    {
+        "visa_type",
+        "number_of_entries",
+        "entry_date",
+        "exit_date",
+        "proposed_place_of_visa_collection",
+        "port_of_entry",
+        "job_title",
+        "organization",
+        "occupation",
+    }
+)
+# Mapping from VisaFormFieldReading.field_code -> MultiValueBusinessApplicant field name
+VISA_FORM_TO_APPLICANT_FIELD = {
+    "full_name": "full_name",
+    "date_of_birth": "date_of_birth",
+    "gender": "gender",
+    "nationality": "nationality",
+    "passport_number": "passport_number",
+    "passport_expiration": "passport_expiration",
+    "number_of_entries": "number_of_entries",
+    "entry_date": "entry_date",
+    "exit_date": "exit_date",
+    "collection_place": "proposed_place_of_visa_collection",
+    "sponsor_name": "organization",
+}
 
 APPLICANT_FIELDS = {
     "nm": "full_name",
@@ -36,7 +80,13 @@ def _value_list(value: Any) -> list[str | None]:
     return [str(value).strip()]
 
 
-def _add_value(values: list[str | None], value: str | None, *, field_name: str = "") -> None:
+def _add_value(
+    values: list[str | None],
+    value: str | None,
+    *,
+    field_name: str = "",
+    prepend: bool = False,
+) -> None:
     from app.services.kie_output import distinct_value_key
 
     if value is None or not str(value).strip():
@@ -45,12 +95,42 @@ def _add_value(values: list[str | None], value: str | None, *, field_name: str =
         return
     cleaned = str(value).strip()
     new_key = distinct_value_key(field_name, cleaned)
-    if not any(
-        item is not None and distinct_value_key(field_name, item) == new_key
-        for item in values
-    ):
-        values[:] = [item for item in values if item is not None]
-        values.append(cleaned)
+    values[:] = [item for item in values if item is not None]
+    if prepend:
+        values[:] = [
+            item for item in values if distinct_value_key(field_name, item) != new_key
+        ]
+        values.insert(0, cleaned)
+    else:
+        if not any(distinct_value_key(field_name, item) == new_key for item in values):
+            values.append(cleaned)
+
+
+def normalize_visa_form_field(
+    field_name: str,
+    raw_text: str,
+    catalog_mapper: BusinessCatalogMapper,
+    *,
+    format_dates_dmy: bool = True,
+) -> list[str]:
+    from app.services.kie_output import CODE_FIELDS, DATE_FIELDS, date_candidates, normalize_full_name
+
+    cleaned = " ".join((raw_text or "").split()).strip()
+    if not cleaned:
+        return []
+    if field_name in CODE_FIELDS:
+        mapped, status = catalog_mapper.map_value(field_name, cleaned)
+        return [mapped] if (mapped and status != "UNMAPPED") else []
+    if field_name in DATE_FIELDS:
+        cands = date_candidates(cleaned, prefer_dmy=format_dates_dmy)
+        return [cands[0]] if cands else []
+    if field_name == "full_name":
+        norm = normalize_full_name(cleaned)
+        return [norm] if norm else []
+    if field_name == "passport_number":
+        pp = _passport_key(cleaned)
+        return [pp] if len(pp) >= 5 else []
+    return [cleaned]
 
 
 def _passport_key(value: str | None) -> str:
@@ -166,6 +246,7 @@ def build_multi_source_output(
     catalog_mapper: BusinessCatalogMapper,
     *,
     base_output: MultiValueBusinessOutput | None = None,
+    visa_form_results: list[VisaFormPageReading] | None = None,
     allow_name_birth_matching: bool = True,
     format_dates_dmy: bool = False,
 ) -> MultiValueBusinessOutput:
@@ -232,12 +313,56 @@ def build_multi_source_output(
             cands = date_candidates(val, prefer_dmy=True)
             return cands[0] if cands else val
 
-        _add_value(applicant.full_name, full_name, field_name="full_name")
-        _add_value(applicant.date_of_birth, _fmt_date(birth_date), field_name="date_of_birth")
-        _add_value(applicant.gender, gender, field_name="gender")
-        _add_value(applicant.nationality, nationality, field_name="nationality")
-        _add_value(applicant.passport_number, passport_number, field_name="passport_number")
-        _add_value(applicant.passport_type, passport_type, field_name="passport_type")
-        _add_value(applicant.passport_expiration, _fmt_date(fields.get("expiry_date")), field_name="passport_expiration")
+        # Identity & passport fields: Passport (MRZ) has highest priority -> prepend ahead of Note
+        _add_value(applicant.full_name, full_name, field_name="full_name", prepend=True)
+        _add_value(applicant.date_of_birth, _fmt_date(birth_date), field_name="date_of_birth", prepend=True)
+        _add_value(applicant.gender, gender, field_name="gender", prepend=True)
+        _add_value(applicant.nationality, nationality, field_name="nationality", prepend=True)
+        _add_value(applicant.passport_number, passport_number, field_name="passport_number", prepend=True)
+        _add_value(applicant.passport_type, passport_type, field_name="passport_type", prepend=True)
+        _add_value(applicant.passport_expiration, _fmt_date(fields.get("expiry_date")), field_name="passport_expiration", prepend=True)
+
+    # Merge VISA_APPLICATION_FORM pages:
+    # - Identity & passport fields: append AFTER Passport & Note (prepend=False)
+    # - Visa request fields:        prepend AHEAD OF Note (prepend=True)
+    for page in visa_form_results or []:
+        extracted: dict[str, list[str]] = {}
+        for fld in page.fields:
+            app_field = VISA_FORM_TO_APPLICANT_FIELD.get(fld.field_code)
+            if not app_field:
+                continue
+            vals = normalize_visa_form_field(
+                app_field,
+                fld.raw_text,
+                catalog_mapper,
+                format_dates_dmy=format_dates_dmy,
+            )
+            if vals:
+                extracted.setdefault(app_field, []).extend(vals)
+        if not extracted.get("full_name") and not extracted.get("passport_number"):
+            continue
+        vf_pp = extracted["passport_number"][0] if extracted.get("passport_number") else None
+        vf_name = extracted["full_name"][0] if extracted.get("full_name") else None
+        vf_dob = extracted["date_of_birth"][0] if extracted.get("date_of_birth") else None
+        applicant = _find_applicant(
+            output.applicants,
+            passport_number=vf_pp,
+            full_name=vf_name,
+            birth_date=vf_dob,
+            allow_name_birth_matching=allow_name_birth_matching,
+            single_mrz=False,
+        )
+        if applicant is None:
+            applicant = _blank_applicant()
+            output.applicants.append(applicant)
+        for app_field, vals in extracted.items():
+            is_visa_req = app_field in VISA_REQUEST_FIELDS
+            for val in (reversed(vals) if is_visa_req else vals):
+                _add_value(
+                    getattr(applicant, app_field),
+                    val,
+                    field_name=app_field,
+                    prepend=is_visa_req,
+                )
 
     return output

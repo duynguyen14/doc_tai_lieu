@@ -54,6 +54,8 @@ def asset_report(settings: Settings, group: str = "all") -> list[dict[str, Any]]
         check("mrz_detector", settings.passport_mrz_detector_model_resolved_path)
         paddle("mrz_recognition", settings.passport_mrz_ocr_model_resolved_path)
         check("mrz_dictionary", settings.passport_mrz_ocr_dict_resolved_path)
+    if group in {"all", "ocr"} and settings.production_visa_form_enabled:
+        check("visa_form_detector", settings.resolve_optional_project_path(settings.visa_form_model_path))
     if group in {"all", "student", "extraction"} and settings.cpu_extraction_engine == "llm":
         directory = settings.production_student_model_path
         for name in ("config.json", "tokenizer_config.json", "tokenizer.json"):

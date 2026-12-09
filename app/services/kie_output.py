@@ -543,18 +543,25 @@ def merge_passport_into_grounded(
     passport_results,
     catalog_mapper,
     *,
+    visa_form_results=None,
     format_dates_dmy: bool = True,
+    pad_x: int = 0,
+    pad_y: int = 0,
 ) -> GroundedBusinessOutput:
-    """Merge MRZ passport fields into GroundedBusinessOutput.
+    """Merge MRZ passport & VISA_APPLICATION_FORM fields into GroundedBusinessOutput.
 
-    - Matches applicants by normalized passport_number (unique match only).
-    - Keeps note/letter values first for highlight priority.
-    - Deduplicates full_name (UPPERCASE) and passport_number so matching MRZ values
-      preserve the letter's bbox highlight.
-    - Appends non-matching or missing fields with page=<passport page>, bbox=None.
+    Priority order (with SELECT DISTINCT keeping highest-priority source):
+    - Identity & passport fields: 1. Passport (MRZ) -> 2. Note -> 3. Visa Application Form
+    - Visa request fields:        1. Visa Application Form -> 2. Note
     """
+    from app.services.multi_source_aggregation import (
+        VISA_FORM_TO_APPLICANT_FIELD,
+        VISA_REQUEST_FIELDS,
+        normalize_visa_form_field,
+    )
+
     merged = grounded.model_copy(deep=True)
-    if not passport_results:
+    if not passport_results and not visa_form_results:
         return merged
 
     def _pp_key(val: str | None) -> str:
@@ -569,16 +576,18 @@ def merge_passport_into_grounded(
     def _matches_existing(field_name: str, existing_val: str, new_val: str) -> bool:
         return distinct_value_key(field_name, existing_val) == distinct_value_key(field_name, new_val)
 
-    valid_mrz = [r for r in passport_results if is_usable_passport_mrz(r)]
-    for result in valid_mrz:
-        fields = result.fields or {}
-        raw_parts = [fields.get("surname"), fields.get("given_names")]
-        raw_full_name = " ".join(p.strip() for p in raw_parts if p and p.strip()) or None
-        full_name = normalize_full_name(raw_full_name)
-        passport_number = (fields.get("document_number") or "").strip() or None
-        pk = _pp_key(passport_number)
+    def _upsert_grounded(target: list[GroundedFieldValue], field_name: str, item: GroundedFieldValue, *, prepend: bool) -> None:
+        if prepend:
+            target[:] = [
+                existing for existing in target if not _matches_existing(field_name, existing.value, item.value)
+            ]
+            target.insert(0, item)
+        else:
+            if not any(_matches_existing(field_name, existing.value, item.value) for existing in target):
+                target.append(item)
 
-        applicant = None
+    def _find_grounded_applicant(passport_number: str | None, full_name: str | None, *, allow_single_empty: bool = False):
+        pk = _pp_key(passport_number)
         if pk:
             matches = [
                 app
@@ -586,35 +595,46 @@ def merge_passport_into_grounded(
                 if any(_pp_key(item.value) == pk for item in app.passport_number)
             ]
             if len(matches) == 1:
-                applicant = matches[0]
-        if applicant is None:
-            mrz_name_toks = name_token_set(full_name)
-            if len(mrz_name_toks) >= 2:
-                name_matches = [
+                return matches[0]
+        mrz_name_toks = name_token_set(full_name)
+        if len(mrz_name_toks) >= 2:
+            name_matches = [
+                app
+                for app in merged.applicants
+                if not app.passport_number
+                and any(name_token_set(item.value) == mrz_name_toks for item in app.full_name)
+            ]
+            if len(name_matches) == 1:
+                return name_matches[0]
+            if not name_matches:
+                fuzzy_matches = [
                     app
                     for app in merged.applicants
                     if not app.passport_number
-                    and any(name_token_set(item.value) == mrz_name_toks for item in app.full_name)
+                    and any(fuzzy_name_tokens_match(item.value, full_name) for item in app.full_name)
                 ]
-                if len(name_matches) == 1:
-                    applicant = name_matches[0]
-                elif not name_matches:
-                    fuzzy_matches = [
-                        app
-                        for app in merged.applicants
-                        if not app.passport_number
-                        and any(fuzzy_name_tokens_match(item.value, full_name) for item in app.full_name)
-                    ]
-                    if len(fuzzy_matches) == 1:
-                        applicant = fuzzy_matches[0]
+                if len(fuzzy_matches) == 1:
+                    return fuzzy_matches[0]
         if (
-            applicant is None
-            and len(valid_mrz) == 1
+            allow_single_empty
             and len(merged.applicants) == 1
             and not merged.applicants[0].passport_number
             and not merged.applicants[0].full_name
         ):
-            applicant = merged.applicants[0]
+            return merged.applicants[0]
+        return None
+
+    valid_mrz = [r for r in (passport_results or []) if is_usable_passport_mrz(r)]
+    for result in valid_mrz:
+        fields = result.fields or {}
+        raw_parts = [fields.get("surname"), fields.get("given_names")]
+        raw_full_name = " ".join(p.strip() for p in raw_parts if p and p.strip()) or None
+        full_name = normalize_full_name(raw_full_name)
+        passport_number = (fields.get("document_number") or "").strip() or None
+
+        applicant = _find_grounded_applicant(
+            passport_number, full_name, allow_single_empty=(len(valid_mrz) == 1)
+        )
         if applicant is None:
             applicant = GroundedBusinessApplicant()
             merged.applicants.append(applicant)
@@ -633,14 +653,14 @@ def merge_passport_into_grounded(
             ("passport_type", passport_type, document_code or None),
             ("passport_expiration", _fmt_date(fields.get("expiry_date")), fields.get("expiry_date")),
         ]
+        # Identity & passport fields: Passport (MRZ) wins at [0] ahead of Note
         for field_name, val, raw_val in mrz_entries:
             if not val or not str(val).strip():
                 continue
             cleaned_val = str(val).strip()
-            target = getattr(applicant, field_name)
-            if any(_matches_existing(field_name, existing.value, cleaned_val) for existing in target):
-                continue
-            target.append(
+            _upsert_grounded(
+                getattr(applicant, field_name),
+                field_name,
                 GroundedFieldValue(
                     value=cleaned_val,
                     raw_text=(str(raw_val).strip() if raw_val else cleaned_val),
@@ -648,8 +668,63 @@ def merge_passport_into_grounded(
                     bbox=None,
                     page_width=None,
                     page_height=None,
-                )
+                ),
+                prepend=True,
             )
+
+    # Merge VISA_APPLICATION_FORM pages (with YOLO bbox + padding):
+    # - Identity & passport fields: append AFTER Passport & Note (prepend=False)
+    # - Visa request fields:        prepend AHEAD OF Note (prepend=True)
+    for page in visa_form_results or []:
+        extracted_items: dict[str, list[GroundedFieldValue]] = {}
+        for fld in page.fields:
+            app_field = VISA_FORM_TO_APPLICANT_FIELD.get(fld.field_code)
+            if not app_field:
+                continue
+            vals = normalize_visa_form_field(
+                app_field,
+                fld.raw_text,
+                catalog_mapper,
+                format_dates_dmy=format_dates_dmy,
+            )
+            if not vals:
+                continue
+            padded_box = _apply_bbox_padding(
+                list(fld.bbox) if fld.bbox else None,
+                page.page_width,
+                page.page_height,
+                pad_x,
+                pad_y,
+            )
+            for v in vals:
+                extracted_items.setdefault(app_field, []).append(
+                    GroundedFieldValue(
+                        value=v,
+                        raw_text=fld.raw_text,
+                        page=page.page_number,
+                        bbox=padded_box,
+                        page_width=page.page_width,
+                        page_height=page.page_height,
+                    )
+                )
+        if not extracted_items.get("full_name") and not extracted_items.get("passport_number"):
+            continue
+        vf_pp = extracted_items["passport_number"][0].value if extracted_items.get("passport_number") else None
+        vf_name = extracted_items["full_name"][0].value if extracted_items.get("full_name") else None
+        applicant = _find_grounded_applicant(vf_pp, vf_name, allow_single_empty=False)
+        if applicant is None:
+            applicant = GroundedBusinessApplicant()
+            merged.applicants.append(applicant)
+        for app_field, items in extracted_items.items():
+            is_visa_req = app_field in VISA_REQUEST_FIELDS
+            for item in (reversed(items) if is_visa_req else items):
+                _upsert_grounded(
+                    getattr(applicant, app_field),
+                    app_field,
+                    item,
+                    prepend=is_visa_req,
+                )
+
     return merged
 
 

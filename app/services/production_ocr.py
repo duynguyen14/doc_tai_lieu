@@ -96,6 +96,7 @@ class ProductionOcrService:
         self._ocr: PaddleOcrEngine | None = None
         self._passport_client: httpx.Client | None = None
         self._passport_executor: ThreadPoolExecutor | None = None
+        self._visa_form_detector = None
         self._models: list[ProductionModelStatus] = []
 
     def initialize(self) -> None:
@@ -200,6 +201,25 @@ class ProductionOcrService:
                         device="remote",
                         model=self.settings.production_passport_service_base_url,
                         message="Called only for PASSPORT_FRONT pages; timeout is configured for CPU inference.",
+                    )
+                )
+            if self.settings.production_visa_form_enabled:
+                from app.models.onnx_visa_form_detector import OnnxVisaFormDetector
+
+                vf_model = self.settings.resolve_project_path(self.settings.visa_form_model_path)
+                self._visa_form_detector = OnnxVisaFormDetector(
+                    vf_model,
+                    image_size=self.settings.visa_form_image_size,
+                    confidence_threshold=self.settings.visa_form_confidence,
+                    cpu_threads=self.settings.visa_form_cpu_threads,
+                )
+                self._models.append(
+                    ProductionModelStatus(
+                        name="visa_form_detector",
+                        loaded=True,
+                        device="cpu",
+                        model=str(vf_model),
+                        message="CPU ONNX YOLO11n detector for VISA_APPLICATION_FORM pages.",
                     )
                 )
             if self.settings.production_warmup_models:
@@ -591,11 +611,20 @@ class ProductionOcrService:
                 if self.settings.production_passport_service_enabled
                 and prediction.label.value in passport_types
             ]
+            visa_form_rows = [
+                (page, prediction)
+                for page, prediction in zip(prepared_pages, predictions, strict=True)
+                if self._visa_form_detector is not None
+                and prediction.label.value == "VISA_APPLICATION_FORM"
+            ]
             has_target_page = any(
                 prediction.label.value in target_types for prediction in predictions
             )
             fallback_all_pages = (
-                bool(prepared_pages) and not has_target_page and not passport_rows
+                bool(prepared_pages)
+                and not has_target_page
+                and not passport_rows
+                and not visa_form_rows
             )
 
             if two_pass:
@@ -607,6 +636,10 @@ class ProductionOcrService:
                     or (
                         self.settings.production_passport_service_enabled
                         and prediction.label.value in passport_types
+                    )
+                    or (
+                        self._visa_form_detector is not None
+                        and prediction.label.value == "VISA_APPLICATION_FORM"
                     )
                 ]
                 if needed_numbers:
@@ -843,7 +876,23 @@ class ProductionOcrService:
                     passport_mrz_ms,
                 )
 
-            if not ocr_pages and not passport_rows:
+            visa_form_results = []
+            if visa_form_rows:
+                vf_started = time.perf_counter()
+                visa_form_results = self._read_visa_form_pages(visa_form_rows)
+                vf_ms = (time.perf_counter() - vf_started) * 1000
+                vf_page_nums = {r.page_number for r in visa_form_results}
+                for pr in page_results:
+                    if pr.page_number in vf_page_nums:
+                        pr.used_for_extraction = True
+                LOGGER.info(
+                    "Visa form CPU ONNX stage filename=%r pages=%d elapsed_ms=%.1f",
+                    filename,
+                    len(visa_form_results),
+                    vf_ms,
+                )
+
+            if not ocr_pages and not passport_rows and not visa_form_rows:
                 raise ProductionExtractionError(
                     "No page was classified as an OCR/extraction target."
                 )
@@ -896,6 +945,7 @@ class ProductionOcrService:
             page_count=len(rendered),
             reconstructed_text=reconstructed_text,
             passport_results=passport_results,
+            visa_form_results=visa_form_results,
             pages=page_results,
             timings=ProductionOcrTiming(
                 render_ms=round(render_ms, 3),
@@ -1148,3 +1198,93 @@ class ProductionOcrService:
             )
         finally:
             self._lock.release()
+
+    def _read_visa_form_pages(self, visa_form_rows):
+        """Run CPU ONNX YOLO11n + existing OCR engine on VISA_APPLICATION_FORM pages."""
+        from PIL import Image, ImageOps
+        from app.schemas.visa_form_reading import (
+            VISA_FORM_FIELD_CODES,
+            VisaFormFieldReading,
+            VisaFormPageReading,
+            VisaFormToken,
+        )
+
+        assert self._visa_form_detector is not None and self._ocr is not None
+        results: list[VisaFormPageReading] = []
+        pad = int(self.settings.visa_form_crop_padding)
+        for page, _prediction in visa_form_rows:
+            img = page.image
+            detections = self._visa_form_detector.predict_image(img)
+            page_reading = VisaFormPageReading(
+                page_number=page.page_number,
+                page_width=img.width,
+                page_height=img.height,
+            )
+            for det in detections:
+                x1, y1, x2, y2 = det.bbox
+                crop_box = [
+                    max(0, x1 - pad),
+                    max(0, y1 - pad),
+                    min(img.width, x2 + pad),
+                    min(img.height, y2 + pad),
+                ]
+                if crop_box[2] <= crop_box[0] or crop_box[3] <= crop_box[1]:
+                    continue
+                crop = img.crop(tuple(crop_box))
+                try:
+                    cw, ch = crop.size
+                    if 0 < ch < 48:
+                        sc = min(3.0, 48.0 / float(ch))
+                        work = crop.resize(
+                            (max(1, int(round(cw * sc))), max(1, int(round(ch * sc)))),
+                            Image.Resampling.BICUBIC,
+                        )
+                    else:
+                        work = crop
+                    padded = ImageOps.expand(work, border=12, fill=(255, 255, 255))
+                    if work is not crop:
+                        work.close()
+                    try:
+                        tokens = self._ocr.predict_image(padded)
+                    finally:
+                        padded.close()
+                finally:
+                    crop.close()
+
+                ordered = sorted(
+                    tokens,
+                    key=lambda t: (
+                        round(((t.bbox[1] + t.bbox[3]) / 2.0) / max(10.0, (t.bbox[3] - t.bbox[1]) * 0.6)),
+                        t.bbox[0],
+                    ),
+                )
+                raw_text = " ".join(
+                    " ".join(str(t.text).split()) for t in ordered if str(t.text).strip()
+                ).strip()
+                page_reading.fields.append(
+                    VisaFormFieldReading(
+                        field_code=det.field_code,
+                        bbox=det.bbox,
+                        crop_bbox=crop_box,
+                        detector_confidence=det.confidence,
+                        raw_text=raw_text,
+                        tokens=[
+                            VisaFormToken(
+                                text=str(t.text),
+                                confidence=float(t.confidence),
+                                bbox=[
+                                    crop_box[0] + int(t.bbox[0]),
+                                    crop_box[1] + int(t.bbox[1]),
+                                    crop_box[0] + int(t.bbox[2]),
+                                    crop_box[1] + int(t.bbox[3]),
+                                ],
+                            )
+                            for t in ordered
+                        ],
+                    )
+                )
+            page_reading.missing_fields = sorted(
+                set(VISA_FORM_FIELD_CODES) - {f.field_code for f in page_reading.fields}
+            )
+            results.append(page_reading)
+        return results

@@ -488,10 +488,10 @@ def test_normalize_full_name_and_merge_passport_into_grounded():
         grounded, [mrz_same_name, mrz_only_passport], catalog, format_dates_dmy=True
     )
     assert len(merged_g.applicants) == 2
-    # Same name -> keeps letter bbox, no duplicate
+    # Same name -> Passport (MRZ) now has highest priority ahead of Note (no duplicate)
     assert len(merged_g.applicants[0].full_name) == 1
-    assert merged_g.applicants[0].full_name[0].page == 1
-    assert merged_g.applicants[0].full_name[0].bbox == [10, 20, 200, 45]
+    assert merged_g.applicants[0].full_name[0].page == 3
+    assert merged_g.applicants[0].full_name[0].bbox is None
     # Missing field on letter -> filled from passport page with bbox=None
     assert len(merged_g.applicants[0].passport_expiration) == 1
     assert merged_g.applicants[0].passport_expiration[0].value == "01/09/2030"

@@ -287,6 +287,8 @@ class ProductionExtractionService:
             mapped_output,
             ocr_result.passport_results,
             self._catalog_mapper,
+            visa_form_results=ocr_result.visa_form_results,
+            format_dates_dmy=self.settings.cpu_date_prefer_dmy,
         )
         total_ms = (time.perf_counter() - total_started) * 1000
         LOGGER.info(
@@ -440,6 +442,7 @@ class ProductionExtractionService:
             ocr_result.passport_results,
             self._catalog_mapper,
             base_output=result.output,
+            visa_form_results=ocr_result.visa_form_results,
             allow_name_birth_matching=False,
             format_dates_dmy=self.settings.cpu_date_prefer_dmy,
         )
@@ -453,7 +456,10 @@ class ProductionExtractionService:
                 grounded,
                 ocr_result.passport_results,
                 self._catalog_mapper,
+                visa_form_results=ocr_result.visa_form_results,
                 format_dates_dmy=self.settings.cpu_date_prefer_dmy,
+                pad_x=self.settings.cpu_grounded_bbox_pad_x,
+                pad_y=self.settings.cpu_grounded_bbox_pad_y,
             )
             grounded.warnings = warnings_list
         response = ProductionExtractionResponse(
@@ -473,6 +479,7 @@ class ProductionExtractionService:
             catalog_mapped_output=result.output.model_dump(mode="json"),
             catalog_mapping=result.catalog_report,
             passport_results=ocr_result.passport_results,
+            visa_form_results=ocr_result.visa_form_results,
             pages=ocr_result.pages,
             engine_debug=result.debug,
             reconstructed_text=(

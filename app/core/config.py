@@ -86,6 +86,12 @@ class Settings(BaseSettings):
         default=60.0, ge=0.1, le=60.0
     )
     production_passport_page_types: str = "PASSPORT_FRONT"
+    production_visa_form_enabled: bool = False
+    visa_form_model_path: Path = Path("models/visa_form/detector.onnx")
+    visa_form_image_size: int = Field(default=1280, ge=320, le=1920)
+    visa_form_confidence: float = Field(default=0.25, ge=0.0, le=1.0)
+    visa_form_crop_padding: int = Field(default=8, ge=0, le=100)
+    visa_form_cpu_threads: int = Field(default=4, ge=1, le=128)
     passport_mrz_service_enabled: bool = False
     passport_mrz_detector_model_path: Path = Path(
         "models/passport_mrz/detector.onnx"
