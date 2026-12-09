@@ -4,6 +4,7 @@ import base64
 import binascii
 import hashlib
 import hmac
+import json
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -234,22 +235,67 @@ async def _run_extraction_pipeline(request: Request) -> ProductionExtractionResp
         raise HTTPException(status_code=code, detail=str(exc)) from exc
 
 
-_PUBLIC_PAGE_TYPES = frozenset(
-    {
-        "DIPLOMATIC_NOTE",
-        "VISA_APPLICATION_FORM",
-        "PASSPORT_FRONT",
-    }
-)
+_DEFAULT_PAGE_TYPE_MAPPING: dict[str, str] = {
+    "DIPLOMATIC_NOTE": "DIPLOMATIC_NOTE",
+    "VISA_APPLICATION_FORM": "VISA_APPLICATION_FORM",
+    "PASSPORT_FRONT": "PASSPORT_FRONT",
+    "VISA_REQUEST_OFFICIAL_LETTER": "OTHER",
+    "OTHER": "OTHER",
+}
+_PAGE_TYPE_MAP_CACHE: dict[str, tuple[float, str, dict[str, str]]] = {}
+
+
+def _load_page_type_mapping(mapping_path: Path | None) -> tuple[str, dict[str, str]]:
+    """Load public page_type mapping from JSON with mtime-based hot reload."""
+    if mapping_path is None or not mapping_path.is_file():
+        return "OTHER", _DEFAULT_PAGE_TYPE_MAPPING
+    key = str(mapping_path.resolve())
+    try:
+        mtime = mapping_path.stat().st_mtime
+    except OSError:
+        return "OTHER", _DEFAULT_PAGE_TYPE_MAPPING
+    cached = _PAGE_TYPE_MAP_CACHE.get(key)
+    if cached is not None and cached[0] == mtime:
+        return cached[1], cached[2]
+    try:
+        raw = json.loads(mapping_path.read_text(encoding="utf-8"))
+        if isinstance(raw, dict) and isinstance(raw.get("mapping"), dict):
+            default_label = str(raw.get("default") or "OTHER").strip() or "OTHER"
+            mapping = {
+                str(k).strip(): str(v).strip()
+                for k, v in raw["mapping"].items()
+                if str(k).strip() and str(v).strip()
+            }
+        elif isinstance(raw, dict):
+            default_label = str(raw.get("default") or "OTHER").strip() or "OTHER"
+            mapping = {
+                str(k).strip(): str(v).strip()
+                for k, v in raw.items()
+                if str(k).strip() and str(k).strip() != "default" and str(v).strip()
+            }
+        else:
+            return "OTHER", _DEFAULT_PAGE_TYPE_MAPPING
+    except Exception:
+        return "OTHER", _DEFAULT_PAGE_TYPE_MAPPING
+    _PAGE_TYPE_MAP_CACHE[key] = (mtime, default_label, mapping)
+    return default_label, mapping
 
 
 def _page_summaries(
     result: ProductionExtractionResponse,
+    settings: Any = None,
 ) -> list[DocumentPageClassificationSummary]:
+    mapping_path: Path | None = None
+    if settings is not None:
+        raw_path = getattr(settings, "production_page_type_mapping_path", None)
+        if raw_path is not None:
+            resolver = getattr(settings, "resolve_optional_project_path", None)
+            mapping_path = resolver(raw_path) if callable(resolver) else Path(raw_path)
+    default_label, mapping = _load_page_type_mapping(mapping_path)
     return [
         DocumentPageClassificationSummary(
             page_number=p.page_number,
-            page_type=p.page_type if p.page_type in _PUBLIC_PAGE_TYPES else "OTHER",
+            page_type=mapping.get(p.page_type, default_label),
             classification_confidence=p.classification_confidence,
             used_for_extraction=p.used_for_extraction,
         )
@@ -264,7 +310,7 @@ async def create_document_extraction(
     if not _verify_api_key(request):
         return Response(status_code=status.HTTP_401_UNAUTHORIZED)
     result = await _run_extraction_pipeline(request)
-    pages = _page_summaries(result)
+    pages = _page_summaries(result, request.app.state.settings)
     if result.multi_source_output is None:
         return MultiValueBusinessOutput(
             note=MultiValueBusinessNote(
@@ -293,7 +339,7 @@ async def create_document_extraction_grounded(
     if not _verify_api_key(request):
         return Response(status_code=status.HTTP_401_UNAUTHORIZED)
     result = await _run_extraction_pipeline(request)
-    pages = _page_summaries(result)
+    pages = _page_summaries(result, request.app.state.settings)
     if result.grounded_output is not None:
         return result.grounded_output.model_copy(update={"pages": pages})
     from app.services.kie_output import grounded_from_multi_value

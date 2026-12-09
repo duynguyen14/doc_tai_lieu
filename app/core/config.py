@@ -79,6 +79,7 @@ class Settings(BaseSettings):
     production_ocr_enable_refinement: bool = False
     production_catalog_mapping_enabled: bool = True
     production_catalog_path: Path = Path("config/business_catalog.v1.json")
+    production_page_type_mapping_path: Path = Path("config/page_type_mapping.v1.json")
     production_passport_service_enabled: bool = True
     production_passport_service_url: str = "http://127.0.0.1:18007/internal/v1/passports"
     production_passport_service_timeout_seconds: float = Field(
