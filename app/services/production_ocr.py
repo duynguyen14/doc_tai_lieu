@@ -1094,7 +1094,7 @@ class ProductionOcrService:
             raise ProductionExtractionError(
                 self._error or "Production OCR models are not loaded yet."
             )
-        if not self._acquire_worker_lock():
+        if not self._acquire_ocr_lock():
             raise ProductionExtractionError(
                 "The OCR CPU worker is busy. Retry this request shortly."
             )
