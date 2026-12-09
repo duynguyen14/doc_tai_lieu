@@ -147,6 +147,8 @@ class Settings(BaseSettings):
     cpu_kie_max_person_candidates: int = Field(default=64, ge=1, le=256)
     cpu_kie_max_relation_candidates: int = Field(default=20000, ge=1, le=100000)
     cpu_date_prefer_dmy: bool = True
+    cpu_grounded_bbox_pad_x: int = Field(default=10, ge=0, le=200)
+    cpu_grounded_bbox_pad_y: int = Field(default=8, ge=0, le=200)
     cpu_kie_llm_fallback_enabled: bool = False
     cpu_kie_llm_fallback_on_unresolved: bool = True
     cpu_kie_llm_fallback_on_no_applicant: bool = True

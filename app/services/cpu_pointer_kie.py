@@ -852,6 +852,8 @@ class CpuPointerKieRuntime:
             prefer_dmy=prefer_dmy,
             engine="ser_pointer",
             warnings=warnings,
+            pad_x=self.settings.cpu_grounded_bbox_pad_x,
+            pad_y=self.settings.cpu_grounded_bbox_pad_y,
         )
         mapping_ms = (time.perf_counter() - t_map0) * 1000.0
 

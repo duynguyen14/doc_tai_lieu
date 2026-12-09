@@ -201,7 +201,30 @@ def unproject_bbox_to_original(
     return [ix1, iy1, ix2, iy2]
 
 
-def _entity_location(record: dict, entity: dict) -> tuple[int | None, list[int] | None, int | None, int | None]:
+def _apply_bbox_padding(
+    bbox: list[int] | None,
+    page_w: int | None,
+    page_h: int | None,
+    pad_x: int,
+    pad_y: int,
+) -> list[int] | None:
+    if bbox is None or (pad_x <= 0 and pad_y <= 0):
+        return bbox
+    x1, y1, x2, y2 = bbox
+    x1 = max(0, x1 - pad_x)
+    y1 = max(0, y1 - pad_y)
+    x2 = x2 + pad_x
+    y2 = y2 + pad_y
+    if page_w:
+        x2 = min(int(page_w), x2)
+    if page_h:
+        y2 = min(int(page_h), y2)
+    return [x1, y1, x2, y2]
+
+
+def _entity_location(
+    record: dict, entity: dict, *, pad_x: int = 0, pad_y: int = 0
+) -> tuple[int | None, list[int] | None, int | None, int | None]:
     pages = {p["page_id"]: p for p in record.get("input", {}).get("pages", [])}
     spans = entity.get("ocr_spans") or []
     if not spans:
@@ -256,8 +279,11 @@ def _entity_location(record: dict, entity: dict) -> tuple[int | None, list[int] 
                 crop_box=transform.get("crop_box"),
                 scale=float(transform.get("scale", 1.0) or 1.0),
             )
+            orig_bbox = _apply_bbox_padding(orig_bbox, int(orig_w), int(orig_h), pad_x, pad_y)
             return page_num, orig_bbox, int(orig_w), int(orig_h)
-    return page_num, bbox, img.get("width"), img.get("height")
+    pw, ph = img.get("width"), img.get("height")
+    bbox = _apply_bbox_padding(bbox, pw, ph, pad_x, pad_y)
+    return page_num, bbox, pw, ph
 
 
 _NAME_HONORIFICS = frozenset({"MR", "MRS", "MS", "MISS", "DR", "PROF", "HE", "HON", "ONG", "BA", "CO"})
@@ -446,6 +472,8 @@ def build_grounded_output(
     prefer_dmy: bool = True,
     engine: str = "ser_re",
     warnings: list[str] | None = None,
+    pad_x: int = 0,
+    pad_y: int = 0,
 ) -> GroundedBusinessOutput:
     """Build grounded output where every extracted value carries its page number & pixel bbox."""
     entities = {e["entity_id"]: e for e in record["annotation"]["entities"]}
@@ -490,7 +518,7 @@ def build_grounded_output(
             values = [raw] if raw else []
         if not values:
             continue
-        page_num, bbox, pw, ph = _entity_location(record, ent)
+        page_num, bbox, pw, ph = _entity_location(record, ent, pad_x=pad_x, pad_y=pad_y)
         target = getattr(destination, field)
         for val in values:
             item = GroundedFieldValue(

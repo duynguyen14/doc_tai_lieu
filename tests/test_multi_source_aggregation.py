@@ -194,3 +194,8 @@ def test_grounded_select_distinct_keeps_first_bbox_only() -> None:
     assert grounded.applicants[0].gender[0].bbox == [10, 20, 50, 40]
     assert len(grounded.note.sender_organization) == 1
     assert grounded.note.sender_organization[0].bbox == [100, 10, 300, 30]
+
+    # With configurable padding + edge clamping
+    padded = build_grounded_output(record, relations, mapper, pad_x=15, pad_y=12)
+    assert padded.applicants[0].gender[0].bbox == [0, 8, 65, 52]
+    assert padded.note.sender_organization[0].bbox == [85, 0, 315, 42]

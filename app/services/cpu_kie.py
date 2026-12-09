@@ -752,6 +752,8 @@ class CpuKieRuntime:
             prefer_dmy=prefer_dmy,
             engine="ser_re",
             warnings=warnings,
+            pad_x=self.settings.cpu_grounded_bbox_pad_x,
+            pad_y=self.settings.cpu_grounded_bbox_pad_y,
         )
         mapping_ms = (time.perf_counter() - start) * 1000
         return KieResult(
