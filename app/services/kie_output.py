@@ -346,6 +346,18 @@ def normalize_full_name(value: str | None) -> str | None:
     return cleaned.upper() if cleaned else None
 
 
+def distinct_value_key(field_name: str, value: str | None) -> str:
+    """Canonical deduplication key for SELECT DISTINCT on field arrays."""
+    if value is None:
+        return ""
+    if field_name == "full_name":
+        return normalize_full_name(value) or ""
+    if field_name == "passport_number":
+        return re.sub(r"[^A-Z0-9]", "", str(value).upper())
+    cleaned = " ".join(str(value).split()).strip(" ,.;:-/\\|")
+    return " ".join(cleaned.split()).upper()
+
+
 def build_output(record, relations, mapper, *, prefer_dmy: bool = True):
     entities = {e["entity_id"]: e for e in record["annotation"]["entities"]}
     people = [s for s in record["annotation"]["subjects"] if s["kind"] == "APPLICANT"]
@@ -405,7 +417,11 @@ def build_output(record, relations, mapper, *, prefer_dmy: bool = True):
             values = [raw] if raw else []
         target = getattr(destination, field)
         for value in values:
-            if value not in target:
+            val_key = distinct_value_key(field, value)
+            if not any(
+                v is not None and distinct_value_key(field, v) == val_key
+                for v in target
+            ):
                 target[:] = [v for v in target if v is not None]
                 target.append(value)
     for i, applicant in enumerate(output.applicants, 1):
@@ -485,10 +501,9 @@ def build_grounded_output(
                 page_width=pw,
                 page_height=ph,
             )
+            val_key = distinct_value_key(field, item.value)
             if not any(
-                existing.value == item.value
-                and existing.page == item.page
-                and existing.bbox == item.bbox
+                distinct_value_key(field, existing.value) == val_key
                 for existing in target
             ):
                 target.append(item)
@@ -524,11 +539,7 @@ def merge_passport_into_grounded(
         return cands[0] if cands else val
 
     def _matches_existing(field_name: str, existing_val: str, new_val: str) -> bool:
-        if field_name == "full_name":
-            return normalize_full_name(existing_val) == normalize_full_name(new_val)
-        if field_name == "passport_number":
-            return _pp_key(existing_val) == _pp_key(new_val)
-        return existing_val.strip().upper() == new_val.strip().upper()
+        return distinct_value_key(field_name, existing_val) == distinct_value_key(field_name, new_val)
 
     valid_mrz = [r for r in passport_results if is_usable_passport_mrz(r)]
     for result in valid_mrz:

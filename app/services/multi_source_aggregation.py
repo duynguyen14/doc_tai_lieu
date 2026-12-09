@@ -36,13 +36,19 @@ def _value_list(value: Any) -> list[str | None]:
     return [str(value).strip()]
 
 
-def _add_value(values: list[str | None], value: str | None) -> None:
+def _add_value(values: list[str | None], value: str | None, *, field_name: str = "") -> None:
+    from app.services.kie_output import distinct_value_key
+
     if value is None or not str(value).strip():
         if not values:
             values.append(None)
         return
     cleaned = str(value).strip()
-    if cleaned not in values:
+    new_key = distinct_value_key(field_name, cleaned)
+    if not any(
+        item is not None and distinct_value_key(field_name, item) == new_key
+        for item in values
+    ):
         values[:] = [item for item in values if item is not None]
         values.append(cleaned)
 
@@ -226,12 +232,12 @@ def build_multi_source_output(
             cands = date_candidates(val, prefer_dmy=True)
             return cands[0] if cands else val
 
-        _add_value(applicant.full_name, full_name)
-        _add_value(applicant.date_of_birth, _fmt_date(birth_date))
-        _add_value(applicant.gender, gender)
-        _add_value(applicant.nationality, nationality)
-        _add_value(applicant.passport_number, passport_number)
-        _add_value(applicant.passport_type, passport_type)
-        _add_value(applicant.passport_expiration, _fmt_date(fields.get("expiry_date")))
+        _add_value(applicant.full_name, full_name, field_name="full_name")
+        _add_value(applicant.date_of_birth, _fmt_date(birth_date), field_name="date_of_birth")
+        _add_value(applicant.gender, gender, field_name="gender")
+        _add_value(applicant.nationality, nationality, field_name="nationality")
+        _add_value(applicant.passport_number, passport_number, field_name="passport_number")
+        _add_value(applicant.passport_type, passport_type, field_name="passport_type")
+        _add_value(applicant.passport_expiration, _fmt_date(fields.get("expiry_date")), field_name="passport_expiration")
 
     return output

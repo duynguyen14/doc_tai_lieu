@@ -140,3 +140,57 @@ def test_fuzzy_name_token_merge_handles_one_char_ocr_typo() -> None:
     assert output.applicants[0].passport_number == ["X00169333"]
     assert "ARTUROS GALLEGOS" in output.applicants[0].full_name
     assert "GALLEGOS ARTURO" in output.applicants[0].full_name
+
+
+def test_grounded_select_distinct_keeps_first_bbox_only() -> None:
+    from app.services.kie_output import build_grounded_output, build_output
+
+    mapper = BusinessCatalogMapper.from_path(Path("config/business_catalog.v1.json"))
+    record = {
+        "input": {
+            "pages": [
+                {
+                    "page_id": "page_1",
+                    "case_page_order": 1,
+                    "ocr_image": {"width": 1000, "height": 1000},
+                    "tokens": [
+                        {"ocr_review_token_id": "t1", "text": "Mrs.", "bbox": [10, 20, 50, 40]},
+                        {"ocr_review_token_id": "t2", "text": "Her", "bbox": [10, 120, 50, 140]},
+                        {"ocr_review_token_id": "t3", "text": "Bà", "bbox": [10, 220, 50, 240]},
+                        {"ocr_review_token_id": "t4", "text": "Embassy of USA", "bbox": [100, 10, 300, 30]},
+                        {"ocr_review_token_id": "t5", "text": "Embassy of USA,", "bbox": [100, 510, 300, 530]},
+                    ],
+                }
+            ]
+        },
+        "annotation": {
+            "subjects": [
+                {"subject_id": "case_1", "kind": "CASE", "anchor_entity_ids": []},
+                {"subject_id": "p1", "kind": "APPLICANT", "anchor_entity_ids": []},
+            ],
+            "entities": [
+                {"entity_id": "e1", "labels": ["GENDER"], "text_spans": [{"text": "Mrs."}], "ocr_spans": [{"page_id": "page_1", "ocr_review_token_id": "t1", "start": 0, "end": 4}]},
+                {"entity_id": "e2", "labels": ["GENDER"], "text_spans": [{"text": "Her"}], "ocr_spans": [{"page_id": "page_1", "ocr_review_token_id": "t2", "start": 0, "end": 3}]},
+                {"entity_id": "e3", "labels": ["GENDER"], "text_spans": [{"text": "Bà"}], "ocr_spans": [{"page_id": "page_1", "ocr_review_token_id": "t3", "start": 0, "end": 2}]},
+                {"entity_id": "e4", "labels": ["SENDER_ORGANIZATION"], "text_spans": [{"text": "Embassy of USA"}], "ocr_spans": [{"page_id": "page_1", "ocr_review_token_id": "t4", "start": 0, "end": 14}]},
+                {"entity_id": "e5", "labels": ["SENDER_ORGANIZATION"], "text_spans": [{"text": "Embassy of USA,"}], "ocr_spans": [{"page_id": "page_1", "ocr_review_token_id": "t5", "start": 0, "end": 15}]},
+            ],
+        },
+    }
+    relations = [
+        {"subject_id": "p1", "subject_kind": "APPLICANT", "entity_id": "e1", "field_key": "applicant.gender", "decision": "LINK"},
+        {"subject_id": "p1", "subject_kind": "APPLICANT", "entity_id": "e2", "field_key": "applicant.gender", "decision": "LINK"},
+        {"subject_id": "p1", "subject_kind": "APPLICANT", "entity_id": "e3", "field_key": "applicant.gender", "decision": "LINK"},
+        {"subject_id": "case_1", "subject_kind": "CASE", "entity_id": "e4", "field_key": "note.sender_organization", "decision": "LINK"},
+        {"subject_id": "case_1", "subject_kind": "CASE", "entity_id": "e5", "field_key": "note.sender_organization", "decision": "LINK"},
+    ]
+    out, _, _ = build_output(record, relations, mapper)
+    assert out.applicants[0].gender == ["F"]
+    assert out.note.sender_organization == ["Embassy of USA"]
+
+    grounded = build_grounded_output(record, relations, mapper)
+    assert len(grounded.applicants[0].gender) == 1
+    assert grounded.applicants[0].gender[0].value == "F"
+    assert grounded.applicants[0].gender[0].bbox == [10, 20, 50, 40]
+    assert len(grounded.note.sender_organization) == 1
+    assert grounded.note.sender_organization[0].bbox == [100, 10, 300, 30]
