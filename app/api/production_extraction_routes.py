@@ -13,6 +13,7 @@ from starlette.datastructures import UploadFile
 from starlette.concurrency import run_in_threadpool
 
 from app.schemas.production_extraction import (
+    DocumentPageClassificationSummary,
     GroundedBusinessOutput,
     MultiValueBusinessApplicant,
     MultiValueBusinessNote,
@@ -233,6 +234,20 @@ async def _run_extraction_pipeline(request: Request) -> ProductionExtractionResp
         raise HTTPException(status_code=code, detail=str(exc)) from exc
 
 
+def _page_summaries(
+    result: ProductionExtractionResponse,
+) -> list[DocumentPageClassificationSummary]:
+    return [
+        DocumentPageClassificationSummary(
+            page_number=p.page_number,
+            page_type=p.page_type,
+            classification_confidence=p.classification_confidence,
+            used_for_extraction=p.used_for_extraction,
+        )
+        for p in (result.pages or [])
+    ]
+
+
 @router.post("", response_model=MultiValueBusinessOutput)
 async def create_document_extraction(
     request: Request,
@@ -240,6 +255,7 @@ async def create_document_extraction(
     if not _verify_api_key(request):
         return Response(status_code=status.HTTP_401_UNAUTHORIZED)
     result = await _run_extraction_pipeline(request)
+    pages = _page_summaries(result)
     if result.multi_source_output is None:
         return MultiValueBusinessOutput(
             note=MultiValueBusinessNote(
@@ -256,8 +272,9 @@ async def create_document_extraction(
                 )
                 for item in result.extraction.applicants
             ],
+            pages=pages,
         )
-    return result.multi_source_output
+    return result.multi_source_output.model_copy(update={"pages": pages})
 
 
 @router.post("/grounded", response_model=GroundedBusinessOutput)
@@ -267,16 +284,18 @@ async def create_document_extraction_grounded(
     if not _verify_api_key(request):
         return Response(status_code=status.HTTP_401_UNAUTHORIZED)
     result = await _run_extraction_pipeline(request)
+    pages = _page_summaries(result)
     if result.grounded_output is not None:
-        return result.grounded_output
+        return result.grounded_output.model_copy(update={"pages": pages})
     from app.services.kie_output import grounded_from_multi_value
 
     base = result.multi_source_output or MultiValueBusinessOutput(
         note=MultiValueBusinessNote(), applicants=[]
     )
-    return grounded_from_multi_value(
+    grounded = grounded_from_multi_value(
         base, engine=result.engine, fallback_used=False, warnings=result.warnings
     )
+    return grounded.model_copy(update={"pages": pages})
 
 
 @router.post("/debug", response_model=ProductionExtractionResponse)

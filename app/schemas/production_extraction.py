@@ -237,9 +237,17 @@ class MultiValueBusinessApplicant(BaseModel):
     occupation: list[str | None] = Field(default_factory=_null_value_list)
 
 
+class DocumentPageClassificationSummary(BaseModel):
+    page_number: int = Field(ge=1)
+    page_type: str
+    classification_confidence: float = Field(ge=0.0, le=1.0)
+    used_for_extraction: bool
+
+
 class MultiValueBusinessOutput(BaseModel):
     note: MultiValueBusinessNote
     applicants: list[MultiValueBusinessApplicant] = Field(default_factory=list)
+    pages: list[DocumentPageClassificationSummary] = Field(default_factory=list)
 
 
 class GroundedFieldValue(BaseModel):
@@ -285,6 +293,7 @@ class GroundedBusinessApplicant(BaseModel):
 class GroundedBusinessOutput(BaseModel):
     note: GroundedBusinessNote
     applicants: list[GroundedBusinessApplicant] = Field(default_factory=list)
+    pages: list[DocumentPageClassificationSummary] = Field(default_factory=list)
     engine: str = "ser_re"
     fallback_used: bool = False
     warnings: list[str] = Field(default_factory=list)

@@ -602,4 +602,51 @@ def test_mrz_name_token_and_single_seeded_fallback_and_glued_dates():
     assert mg.applicants[0].passport_number[0].value == "M00467828" and mg.applicants[0].passport_number[0].page == 6
 
 
+def test_page_summaries_included_in_both_outputs():
+    from app.api.production_extraction_routes import _page_summaries
+    from app.schemas.production_extraction import (
+        GroundedBusinessNote,
+        GroundedBusinessOutput,
+        MultiValueBusinessNote,
+        MultiValueBusinessOutput,
+        ProductionPageResult,
+    )
+    from types import SimpleNamespace
+
+    fake_result = SimpleNamespace(
+        pages=[
+            ProductionPageResult(
+                page_number=1,
+                rotation_angle=0,
+                orientation_confidence=0.99,
+                page_type="DIPLOMATIC_NOTE",
+                classification_confidence=0.995,
+                used_for_extraction=True,
+                ocr_token_count=42,
+                ocr_processing_time_ms=120.0,
+            ),
+            ProductionPageResult(
+                page_number=2,
+                rotation_angle=0,
+                orientation_confidence=0.98,
+                page_type="PASSPORT_FRONT",
+                classification_confidence=0.998,
+                used_for_extraction=True,
+                ocr_token_count=0,
+                ocr_processing_time_ms=0.0,
+            ),
+        ]
+    )
+    summaries = _page_summaries(fake_result)
+    assert len(summaries) == 2
+    assert summaries[0].page_number == 1 and summaries[0].page_type == "DIPLOMATIC_NOTE"
+    assert summaries[1].page_number == 2 and summaries[1].page_type == "PASSPORT_FRONT"
+
+    mv = MultiValueBusinessOutput(note=MultiValueBusinessNote(), applicants=[], pages=summaries)
+    gr = GroundedBusinessOutput(note=GroundedBusinessNote(), applicants=[], pages=summaries)
+    assert [p.page_type for p in mv.pages] == ["DIPLOMATIC_NOTE", "PASSPORT_FRONT"]
+    assert [p.page_type for p in gr.pages] == ["DIPLOMATIC_NOTE", "PASSPORT_FRONT"]
+
+
+
 
