@@ -126,6 +126,9 @@ def normalize_visa_form_field(
         return [cands[0]] if cands else []
     if field_name == "full_name":
         norm = normalize_full_name(cleaned)
+        if norm:
+            # Strip stray trailing footnote digits from form fields (e.g. "NAME 3")
+            norm = re.sub(r"(?:\s+\d+)+$", "", norm).strip()
         return [norm] if norm else []
     if field_name == "passport_number":
         pp = _passport_key(cleaned)
@@ -352,6 +355,25 @@ def build_multi_source_output(
             allow_name_birth_matching=allow_name_birth_matching,
             single_mrz=False,
         )
+        # Fallback for Visa Form: unique 1-to-1 match by (fuzzy name + exact birth_date) when passport has 1-char OCR typo
+        if applicant is None and vf_name and vf_dob:
+            from difflib import SequenceMatcher
+            from app.services.kie_output import fuzzy_name_tokens_match
+
+            vf_pp_key = _passport_key(vf_pp)
+            nb_matches = []
+            for cand in output.applicants:
+                dob_ok = any((d or "").strip() == vf_dob for d in cand.date_of_birth if d)
+                name_ok = any(fuzzy_name_tokens_match(n, vf_name) for n in cand.full_name if n)
+                if not (dob_ok and name_ok):
+                    continue
+                cand_pps = [_passport_key(p) for p in cand.passport_number if p]
+                if vf_pp_key and cand_pps:
+                    if not any(SequenceMatcher(None, vf_pp_key, cp).ratio() >= 0.75 for cp in cand_pps):
+                        continue
+                nb_matches.append(cand)
+            if len(nb_matches) == 1:
+                applicant = nb_matches[0]
         if applicant is None:
             applicant = _blank_applicant()
             output.applicants.append(applicant)

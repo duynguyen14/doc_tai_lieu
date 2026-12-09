@@ -711,7 +711,25 @@ def merge_passport_into_grounded(
             continue
         vf_pp = extracted_items["passport_number"][0].value if extracted_items.get("passport_number") else None
         vf_name = extracted_items["full_name"][0].value if extracted_items.get("full_name") else None
+        vf_dob = extracted_items["date_of_birth"][0].value if extracted_items.get("date_of_birth") else None
         applicant = _find_grounded_applicant(vf_pp, vf_name, allow_single_empty=False)
+        if applicant is None and vf_name and vf_dob:
+            from difflib import SequenceMatcher
+
+            vf_pp_key = _pp_key(vf_pp)
+            nb_matches = []
+            for cand in merged.applicants:
+                dob_ok = any((item.value or "").strip() == vf_dob for item in cand.date_of_birth)
+                name_ok = any(fuzzy_name_tokens_match(item.value, vf_name) for item in cand.full_name)
+                if not (dob_ok and name_ok):
+                    continue
+                cand_pps = [_pp_key(item.value) for item in cand.passport_number if item.value]
+                if vf_pp_key and cand_pps:
+                    if not any(SequenceMatcher(None, vf_pp_key, cp).ratio() >= 0.75 for cp in cand_pps):
+                        continue
+                nb_matches.append(cand)
+            if len(nb_matches) == 1:
+                applicant = nb_matches[0]
         if applicant is None:
             applicant = GroundedBusinessApplicant()
             merged.applicants.append(applicant)

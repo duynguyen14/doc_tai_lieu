@@ -298,3 +298,42 @@ def test_three_source_priority_order_passport_note_and_visa_form() -> None:
     assert [x.value for x in gapp.entry_date] == ["15/08/2026", "10/08/2026"]
     assert gapp.entry_date[0].page == 14 and gapp.entry_date[0].bbox == [490, 242, 710, 298]  # Visa Form first!
     assert gapp.entry_date[1].page == 9  # Note second!
+
+
+def test_visa_form_merges_by_name_and_dob_when_passport_has_one_char_ocr_typo() -> None:
+    from app.schemas.visa_form_reading import VisaFormFieldReading, VisaFormPageReading
+
+    mapper = BusinessCatalogMapper.from_path(Path("config/business_catalog.v1.json"))
+    mrz = PassportMrzPageResult(
+        page_number=23,
+        found=True,
+        checksum_pass=True,
+        fields={
+            "document_code": "P<",
+            "surname": "GALLEGOS",
+            "given_names": "OLIVIA LUCIA",
+            "document_number": "X00102996",
+            "nationality": "USA",
+            "birth_date": "2024-01-09",
+            "sex": "F",
+            "expiry_date": "2029-02-25",
+        },
+    )
+    visa_form = VisaFormPageReading(
+        page_number=22,
+        page_width=1654,
+        page_height=2339,
+        fields=[
+            VisaFormFieldReading(field_code="full_name", bbox=[100, 100, 400, 140], crop_bbox=[92, 92, 408, 148], detector_confidence=0.95, raw_text="OLIVIA LUCIA GALLEGOS 3"),
+            VisaFormFieldReading(field_code="date_of_birth", bbox=[100, 150, 300, 180], crop_bbox=[92, 142, 308, 188], detector_confidence=0.95, raw_text="09/01/2024"),
+            VisaFormFieldReading(field_code="passport_number", bbox=[500, 100, 700, 140], crop_bbox=[492, 92, 708, 148], detector_confidence=0.95, raw_text="X001029996"),
+            VisaFormFieldReading(field_code="entry_date", bbox=[500, 250, 700, 290], crop_bbox=[492, 242, 708, 298], detector_confidence=0.92, raw_text="10/08/2026"),
+        ],
+    )
+    out = build_multi_source_output(
+        {"n": {}, "a": []}, [mrz], mapper, visa_form_results=[visa_form], format_dates_dmy=True, allow_name_birth_matching=False
+    )
+    assert len(out.applicants) == 1
+    assert out.applicants[0].passport_number == ["X00102996", "X001029996"]
+    assert out.applicants[0].entry_date == ["10/08/2026"]
+    assert "OLIVIA LUCIA GALLEGOS" in out.applicants[0].full_name
