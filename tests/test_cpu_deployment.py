@@ -629,6 +629,26 @@ def test_page_summaries_included_in_both_outputs():
                 page_number=2,
                 rotation_angle=0,
                 orientation_confidence=0.98,
+                page_type="VISA_REQUEST_OFFICIAL_LETTER",
+                classification_confidence=0.999,
+                used_for_extraction=False,
+                ocr_token_count=0,
+                ocr_processing_time_ms=0.0,
+            ),
+            ProductionPageResult(
+                page_number=3,
+                rotation_angle=0,
+                orientation_confidence=0.98,
+                page_type="VISA_APPLICATION_FORM",
+                classification_confidence=0.997,
+                used_for_extraction=False,
+                ocr_token_count=0,
+                ocr_processing_time_ms=0.0,
+            ),
+            ProductionPageResult(
+                page_number=4,
+                rotation_angle=0,
+                orientation_confidence=0.98,
                 page_type="PASSPORT_FRONT",
                 classification_confidence=0.998,
                 used_for_extraction=True,
@@ -638,14 +658,14 @@ def test_page_summaries_included_in_both_outputs():
         ]
     )
     summaries = _page_summaries(fake_result)
-    assert len(summaries) == 2
-    assert summaries[0].page_number == 1 and summaries[0].page_type == "DIPLOMATIC_NOTE"
-    assert summaries[1].page_number == 2 and summaries[1].page_type == "PASSPORT_FRONT"
+    assert len(summaries) == 4
+    expected = ["DIPLOMATIC_NOTE", "OTHER", "VISA_APPLICATION_FORM", "PASSPORT_FRONT"]
+    assert [p.page_type for p in summaries] == expected
 
     mv = MultiValueBusinessOutput(note=MultiValueBusinessNote(), applicants=[], pages=summaries)
     gr = GroundedBusinessOutput(note=GroundedBusinessNote(), applicants=[], pages=summaries)
-    assert [p.page_type for p in mv.pages] == ["DIPLOMATIC_NOTE", "PASSPORT_FRONT"]
-    assert [p.page_type for p in gr.pages] == ["DIPLOMATIC_NOTE", "PASSPORT_FRONT"]
+    assert [p.page_type for p in mv.pages] == expected
+    assert [p.page_type for p in gr.pages] == expected
 
 
 

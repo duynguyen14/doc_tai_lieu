@@ -234,13 +234,22 @@ async def _run_extraction_pipeline(request: Request) -> ProductionExtractionResp
         raise HTTPException(status_code=code, detail=str(exc)) from exc
 
 
+_PUBLIC_PAGE_TYPES = frozenset(
+    {
+        "DIPLOMATIC_NOTE",
+        "VISA_APPLICATION_FORM",
+        "PASSPORT_FRONT",
+    }
+)
+
+
 def _page_summaries(
     result: ProductionExtractionResponse,
 ) -> list[DocumentPageClassificationSummary]:
     return [
         DocumentPageClassificationSummary(
             page_number=p.page_number,
-            page_type=p.page_type,
+            page_type=p.page_type if p.page_type in _PUBLIC_PAGE_TYPES else "OTHER",
             classification_confidence=p.classification_confidence,
             used_for_extraction=p.used_for_extraction,
         )
