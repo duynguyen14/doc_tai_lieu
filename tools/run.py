@@ -39,7 +39,7 @@ def wait_ready(url: str | None, process: subprocess.Popen, timeout: int, headers
 
 def should_launch_llama(settings: Settings) -> bool:
     needs_llm = settings.cpu_extraction_engine == "llm" or (
-        settings.cpu_extraction_engine == "ser_re" and settings.cpu_kie_llm_fallback_enabled
+        settings.cpu_extraction_engine in {"ser_re", "ser_pointer"} and settings.cpu_kie_llm_fallback_enabled
     )
     return bool(needs_llm and settings.cpu_llama_server_url
                 and settings.cpu_llama_server_bin and settings.cpu_llama_gguf_path)
@@ -77,8 +77,8 @@ def main() -> None:
     env = os.environ.copy()
     env.update({
         "CUDA_VISIBLE_DEVICES": "", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1",
-        "OMP_NUM_THREADS": str(settings.cpu_kie_threads if settings.cpu_extraction_engine == "ser_re" else settings.cpu_student_threads),
-        "MKL_NUM_THREADS": str(settings.cpu_kie_threads if settings.cpu_extraction_engine == "ser_re" else settings.cpu_student_threads), "OPENBLAS_NUM_THREADS": "2",
+        "OMP_NUM_THREADS": str(settings.cpu_kie_threads if settings.cpu_extraction_engine in {"ser_re", "ser_pointer"} else settings.cpu_student_threads),
+        "MKL_NUM_THREADS": str(settings.cpu_kie_threads if settings.cpu_extraction_engine in {"ser_re", "ser_pointer"} else settings.cpu_student_threads), "OPENBLAS_NUM_THREADS": "2",
         "CPU_ONNX_THREADS": "2", "PYTHONUNBUFFERED": "1",
     })
     log_dir = PROJECT_ROOT / "logs"

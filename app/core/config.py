@@ -125,7 +125,10 @@ class Settings(BaseSettings):
     passport_mrz_ocr_device: Literal[DevicePreference.CPU] = DevicePreference.CPU
     cpu_student_threads: int = Field(default=4, ge=1, le=128)
     cpu_student_interop_threads: int = Field(default=1, ge=1, le=16)
-    cpu_extraction_engine: Literal["llm", "ser_re"] = "llm"
+    cpu_extraction_engine: Literal["llm", "ser_re", "ser_pointer"] = "llm"
+    cpu_pointer_model_dir: Path = Path("models/kie_pointer_v1")
+    cpu_pointer_threads: int | None = Field(default=None, ge=1, le=128)
+    cpu_pointer_role_threshold: float = Field(default=0.5, ge=0.0, le=1.0)
     cpu_ser_model_dir: Path = Path("models/kie/ser")
     cpu_ser_engine: Literal["pytorch", "openvino"] = "pytorch"
     cpu_ser_openvino_xml: Path | None = None

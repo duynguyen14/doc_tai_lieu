@@ -200,7 +200,7 @@ class ProductionExtractionService:
                 response = self._http_client.post(
                     f"{self.settings.production_ocr_service_base_url}/reconstruct",
                     files={"file": (filename, source, "application/pdf")},
-                    **({"params": {"include_kie_inputs": "true"}} if self.settings.cpu_extraction_engine == "ser_re" else {}),
+                    **({"params": {"include_kie_inputs": "true"}} if self.settings.cpu_extraction_engine in {"ser_re", "ser_pointer"} else {}),
                 )
         except httpx.HTTPError as exc:
             LOGGER.exception(
@@ -253,7 +253,7 @@ class ProductionExtractionService:
             ocr_round_trip_ms,
             ocr_result.timings.total_ms,
         )
-        if self.settings.cpu_extraction_engine == "ser_re":
+        if self.settings.cpu_extraction_engine in {"ser_re", "ser_pointer"}:
             return self._extract_kie_response(ocr_result, request_id, filename, sha256, total_started)
         if ocr_result.reconstructed_text.strip():
             compact_output, generated_tokens, extraction_ms = self._student.generate(
@@ -461,12 +461,12 @@ class ProductionExtractionService:
             filename=filename,
             sha256=sha256,
             page_count=ocr_result.page_count,
-            engine="ser_re",
+            engine=self.settings.cpu_extraction_engine,
             extraction=output,
             multi_source_output=output,
             grounded_output=grounded,
             compact_model_output={
-                "engine": "ser_re",
+                "engine": self.settings.cpu_extraction_engine,
                 "entity_count": len(result.debug.get("entities", [])),
                 "person_candidate_count": len(result.output.applicants),
             },
@@ -512,6 +512,43 @@ class ProductionExtractionService:
             return
         self._loading = True
         try:
+            if self.settings.cpu_extraction_engine == "ser_pointer":
+                from app.services.cpu_pointer_kie import CpuPointerKieRuntime
+                self._kie = CpuPointerKieRuntime(self.settings)
+                self._http_client = httpx.Client(timeout=self.settings.production_ocr_service_timeout_seconds)
+                self._models = [
+                    ProductionModelStatus(
+                        name="ser_pointer",
+                        loaded=True,
+                        device="cpu",
+                        model=str(self._kie.model_dir),
+                        message="Single-pass Joint LayoutLMv3 SER + Role + 2D Biaffine Pointer.",
+                    )
+                ]
+                if self.settings.cpu_kie_llm_fallback_enabled:
+                    if self.settings.cpu_llama_server_url:
+                        self._student = LlamaServerStudentRuntime(self.settings)
+                    else:
+                        self._student = _StudentRuntime(self.settings)
+                    self._models.append(
+                        ProductionModelStatus(
+                            name="llm_fallback",
+                            loaded=True,
+                            device=self._student.device,
+                            model=str(self._student.model_dir),
+                            message="Hybrid LLM fallback enabled via CPU_KIE_LLM_FALLBACK_ENABLED.",
+                        )
+                    )
+                if self.settings.production_warmup_models:
+                    self._kie.warmup()
+                self._ready = True
+                self._error = None
+                LOGGER.info(
+                    "CPU extraction engine ready engine=ser_pointer model=%s threads=%d",
+                    self._kie.model_dir,
+                    self._kie.threads,
+                )
+                return
             if self.settings.cpu_extraction_engine == "ser_re":
                 from app.services.cpu_kie import CpuKieRuntime
                 self._kie = CpuKieRuntime(self.settings)

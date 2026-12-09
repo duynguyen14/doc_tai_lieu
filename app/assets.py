@@ -86,6 +86,15 @@ def asset_report(settings: Settings, group: str = "all") -> list[dict[str, Any]]
                     checks.append({"name": "student.index", "path": str(index), "ok": False, "error": str(exc)})
             else:
                 check("student.weights", directory / "model.safetensors")
+    if group in {"all", "student", "extraction"} and settings.cpu_extraction_engine == "ser_pointer":
+        ptr_dir = settings.resolve_project_path(settings.cpu_pointer_model_dir)
+        backbone = ptr_dir / "backbone"
+        for name in ("config.json", "tokenizer_config.json", "tokenizer.json", "model.safetensors"):
+            check(f"pointer.backbone.{name}", backbone / name)
+        processor = backbone / "processor_config.json"
+        check("pointer.backbone.processor", processor if processor.is_file() else backbone / "preprocessor_config.json")
+        check("pointer.heads", ptr_dir / "heads.pt")
+        check("pointer.config", ptr_dir / "pointer_config.json")
     if group in {"all", "student", "extraction"} and settings.cpu_extraction_engine == "ser_re":
         ser = settings.resolve_project_path(settings.cpu_ser_model_dir)
         re = settings.resolve_project_path(settings.cpu_re_model_dir)
