@@ -106,6 +106,24 @@ def _add_value(
             values.append(cleaned)
 
 
+def _repair_ctc_stuttered_date(cleaned: str) -> str | None:
+    """Repair a single CTC-duplicated digit in a 5-digit year (e.g. 10/08/20028 -> 10/08/2028) when unique."""
+    match = re.search(r"(?<!\d)(\d{1,2})([/\-.])(\d{1,2})\2(\d{5})(?!\d)", cleaned)
+    if not match:
+        return None
+    day_s, sep, mon_s, year5 = match.groups()
+    valid_years: set[str] = set()
+    for idx in range(len(year5) - 1):
+        if year5[idx] == year5[idx + 1]:
+            cand_year = year5[:idx] + year5[idx + 1 :]
+            if 1900 <= int(cand_year) <= 2099:
+                valid_years.add(cand_year)
+    if len(valid_years) == 1:
+        repaired_year = next(iter(valid_years))
+        return f"{day_s}{sep}{mon_s}{sep}{repaired_year}"
+    return None
+
+
 def normalize_visa_form_field(
     field_name: str,
     raw_text: str,
@@ -123,6 +141,10 @@ def normalize_visa_form_field(
         return [mapped] if (mapped and status != "UNMAPPED") else []
     if field_name in DATE_FIELDS:
         cands = date_candidates(cleaned, prefer_dmy=format_dates_dmy)
+        if not cands:
+            repaired = _repair_ctc_stuttered_date(cleaned)
+            if repaired:
+                cands = date_candidates(repaired, prefer_dmy=format_dates_dmy)
         return [cands[0]] if cands else []
     if field_name == "full_name":
         norm = normalize_full_name(cleaned)

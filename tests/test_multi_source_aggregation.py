@@ -337,3 +337,18 @@ def test_visa_form_merges_by_name_and_dob_when_passport_has_one_char_ocr_typo() 
     assert out.applicants[0].passport_number == ["X00102996", "X001029996"]
     assert out.applicants[0].entry_date == ["10/08/2026"]
     assert "OLIVIA LUCIA GALLEGOS" in out.applicants[0].full_name
+
+
+def test_visa_form_recovers_ctc_stuttered_date_year_and_fuzzy_entries() -> None:
+    from app.services.multi_source_aggregation import normalize_visa_form_field
+
+    mapper = BusinessCatalogMapper.from_path(Path("config/business_catalog.v1.json"))
+
+    assert normalize_visa_form_field("exit_date", "10/08/20028", mapper) == ["10/08/2028"]
+    assert normalize_visa_form_field("entry_date", "10/08/20026", mapper) == ["10/08/2026"]
+    assert normalize_visa_form_field("exit_date", "15/02/20228", mapper) == ["15/02/2028"]
+    # Invalid 5-digit year without a unique valid collapse must stay empty
+    assert normalize_visa_form_field("exit_date", "10/08/99999", mapper) == []
+    assert normalize_visa_form_field("number_of_entries", "Mulultiplee", mapper) == ["MULTIPLE"]
+    assert normalize_visa_form_field("number_of_entries", "Mulultiple", mapper) == ["MULTIPLE"]
+

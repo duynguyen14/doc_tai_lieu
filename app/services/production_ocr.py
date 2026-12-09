@@ -1200,91 +1200,112 @@ class ProductionOcrService:
             self._lock.release()
 
     def _read_visa_form_pages(self, visa_form_rows):
-        """Run CPU ONNX YOLO11n + existing OCR engine on VISA_APPLICATION_FORM pages."""
-        from PIL import Image, ImageOps
+        """Run CPU ONNX YOLO11n + parallel OCR on mapped fields of VISA_APPLICATION_FORM pages."""
+        from PIL import Image
         from app.schemas.visa_form_reading import (
             VISA_FORM_FIELD_CODES,
             VisaFormFieldReading,
             VisaFormPageReading,
             VisaFormToken,
         )
+        from app.services.multi_source_aggregation import VISA_FORM_TO_APPLICANT_FIELD
 
         assert self._visa_form_detector is not None and self._ocr is not None
         results: list[VisaFormPageReading] = []
         pad = int(self.settings.visa_form_crop_padding)
-        for page, _prediction in visa_form_rows:
-            img = page.image
-            detections = self._visa_form_detector.predict_image(img)
-            page_reading = VisaFormPageReading(
-                page_number=page.page_number,
-                page_width=img.width,
-                page_height=img.height,
-            )
-            for det in detections:
-                x1, y1, x2, y2 = det.bbox
-                crop_box = [
-                    max(0, x1 - pad),
-                    max(0, y1 - pad),
-                    min(img.width, x2 + pad),
-                    min(img.height, y2 + pad),
-                ]
-                if crop_box[2] <= crop_box[0] or crop_box[3] <= crop_box[1]:
-                    continue
-                crop = img.crop(tuple(crop_box))
-                try:
+        mapped_codes = set(VISA_FORM_TO_APPLICANT_FIELD.keys())
+
+        crops: list[Any] = []
+        owners: list[tuple[VisaFormPageReading, Any, list[int]]] = []
+        try:
+            for page, _prediction in visa_form_rows:
+                img = page.image
+                detections = self._visa_form_detector.predict_image(img)
+                page_reading = VisaFormPageReading(
+                    page_number=page.page_number,
+                    page_width=img.width,
+                    page_height=img.height,
+                )
+                detected_codes: set[str] = set()
+                for det in detections:
+                    detected_codes.add(det.field_code)
+                    if det.field_code not in mapped_codes:
+                        continue
+                    x1, y1, x2, y2 = det.bbox
+                    crop_box = [
+                        max(0, x1 - pad),
+                        max(0, y1 - pad),
+                        min(img.width, x2 + pad),
+                        min(img.height, y2 + pad),
+                    ]
+                    if crop_box[2] <= crop_box[0] or crop_box[3] <= crop_box[1]:
+                        continue
+                    crop = img.crop(tuple(crop_box))
                     cw, ch = crop.size
-                    if 0 < ch < 48:
-                        sc = min(3.0, 48.0 / float(ch))
+                    # Keep natural crop (matching GPU visa_form_reading.py); only upscale truly tiny crops
+                    if 0 < ch < 36:
+                        sc = min(2.0, 36.0 / float(ch))
                         work = crop.resize(
                             (max(1, int(round(cw * sc))), max(1, int(round(ch * sc)))),
-                            Image.Resampling.BICUBIC,
+                            Image.Resampling.LANCZOS,
                         )
-                    else:
-                        work = crop
-                    padded = ImageOps.expand(work, border=12, fill=(255, 255, 255))
-                    if work is not crop:
-                        work.close()
-                    try:
-                        tokens = self._ocr.predict_image(padded)
-                    finally:
-                        padded.close()
-                finally:
-                    crop.close()
+                        crop.close()
+                        crop = work
+                    crops.append(crop)
+                    owners.append((page_reading, det, crop_box))
+                page_reading.missing_fields = sorted(
+                    set(VISA_FORM_FIELD_CODES) - detected_codes
+                )
+                results.append(page_reading)
 
-                ordered = sorted(
-                    tokens,
-                    key=lambda t: (
-                        round(((t.bbox[1] + t.bbox[3]) / 2.0) / max(10.0, (t.bbox[3] - t.bbox[1]) * 0.6)),
-                        t.bbox[0],
-                    ),
-                )
-                raw_text = " ".join(
-                    " ".join(str(t.text).split()) for t in ordered if str(t.text).strip()
-                ).strip()
-                page_reading.fields.append(
-                    VisaFormFieldReading(
-                        field_code=det.field_code,
-                        bbox=det.bbox,
-                        crop_bbox=crop_box,
-                        detector_confidence=det.confidence,
-                        raw_text=raw_text,
-                        tokens=[
-                            VisaFormToken(
-                                text=str(t.text),
-                                confidence=float(t.confidence),
-                                bbox=[
-                                    crop_box[0] + int(t.bbox[0]),
-                                    crop_box[1] + int(t.bbox[1]),
-                                    crop_box[0] + int(t.bbox[2]),
-                                    crop_box[1] + int(t.bbox[3]),
-                                ],
-                            )
-                            for t in ordered
-                        ],
+            if crops:
+                predict_batch = getattr(self._ocr, "predict_images", None)
+                if callable(predict_batch):
+                    token_batches = predict_batch(crops)
+                else:
+                    token_batches = [self._ocr.predict_image(c) for c in crops]
+
+                for (page_reading, det, crop_box), tokens in zip(
+                    owners, token_batches, strict=True
+                ):
+                    ordered = sorted(
+                        tokens,
+                        key=lambda t: (
+                            round(
+                                ((t.bbox[1] + t.bbox[3]) / 2.0)
+                                / max(10.0, (t.bbox[3] - t.bbox[1]) * 0.6)
+                            ),
+                            t.bbox[0],
+                        ),
                     )
-                )
-            page_reading.missing_fields = sorted(
-                set(VISA_FORM_FIELD_CODES) - {f.field_code for f in page_reading.fields}
-            )
-            results.append(page_reading)
+                    raw_text = " ".join(
+                        " ".join(str(t.text).split())
+                        for t in ordered
+                        if str(t.text).strip()
+                    ).strip()
+                    page_reading.fields.append(
+                        VisaFormFieldReading(
+                            field_code=det.field_code,
+                            bbox=det.bbox,
+                            crop_bbox=crop_box,
+                            detector_confidence=det.confidence,
+                            raw_text=raw_text,
+                            tokens=[
+                                VisaFormToken(
+                                    text=str(t.text),
+                                    confidence=float(t.confidence),
+                                    bbox=[
+                                        crop_box[0] + int(t.bbox[0]),
+                                        crop_box[1] + int(t.bbox[1]),
+                                        crop_box[0] + int(t.bbox[2]),
+                                        crop_box[1] + int(t.bbox[3]),
+                                    ],
+                                )
+                                for t in ordered
+                            ],
+                        )
+                    )
+        finally:
+            for c in crops:
+                c.close()
         return results

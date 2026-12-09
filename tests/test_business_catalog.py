@@ -149,3 +149,26 @@ def test_business_nationality_catalog_uses_authoritative_285_codes() -> None:
     assert mapper.map_value("nationality", "Khác") == ("OTH", "ALIAS")
     assert mapper.map_value("nationality", "COD") == (None, "UNMAPPED")
     assert mapper.map_value("nationality", "GBR") == (None, "UNMAPPED")
+
+
+def test_business_catalog_fuzzy_recovers_ctc_ocr_stutters_safely() -> None:
+    mapper = BusinessCatalogMapper.from_settings(Settings(_env_file=None))
+
+    # CTC character stutters on number_of_entries, passport_type, gender
+    for raw in ("Mlultiple", "Mulultiple", "Mulultiplee", "Multipple", "Multippleee"):
+        assert mapper.map_value("number_of_entries", raw) == ("MULTIPLE", "FUZZY")
+    for raw in ("Singlle", "Singlee", "Simgle"):
+        assert mapper.map_value("number_of_entries", raw) == ("SINGLE", "FUZZY")
+    assert mapper.map_value("gender", "Femalle") == ("F", "FUZZY")
+    assert mapper.map_value("gender", "Malle") == ("M", "FUZZY")
+    assert mapper.map_value("passport_type", "Ordinnary") == ("P", "FUZZY")
+    assert mapper.map_value("passport_type", "Diplomatikk") == ("D", "FUZZY")
+
+    # Safety guards: short codes, strict visa_type, and unrelated garbage must never mis-map
+    assert mapper.map_value("visa_type", "NG9") == (None, "UNMAPPED")
+    assert mapper.map_value("visa_type", "NG44") == (None, "UNMAPPED")
+    assert mapper.map_value("number_of_entries", "diplomatic") == (None, "UNMAPPED")
+    assert mapper.map_value("number_of_entries", "2026") == (None, "UNMAPPED")
+    assert mapper.map_value("gender", "Q") == (None, "UNMAPPED")
+    assert mapper.map_value("gender", "unknown") == (None, "UNMAPPED")
+

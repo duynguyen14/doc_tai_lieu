@@ -27,6 +27,10 @@ def normalize_catalog_alias(value: str) -> str:
     return " ".join(searchable.casefold().split())
 
 
+def _collapse_repeated_chars(value: str) -> str:
+    return re.sub(r"(.)\1+", r"\1", value)
+
+
 def _fuzzy_similarity(left: str, right: str) -> float:
     direct = SequenceMatcher(None, left, right, autojunk=False).ratio()
     token_sorted_left = " ".join(sorted(left.split()))
@@ -34,7 +38,14 @@ def _fuzzy_similarity(left: str, right: str) -> float:
     token_sorted = SequenceMatcher(
         None, token_sorted_left, token_sorted_right, autojunk=False
     ).ratio()
-    return round(max(direct, token_sorted) * 100.0, 2)
+    best = max(direct, token_sorted)
+    col_left = _collapse_repeated_chars(left)
+    if col_left != left and len(col_left) >= 4:
+        col_right = _collapse_repeated_chars(right)
+        collapsed = SequenceMatcher(None, col_left, col_right, autojunk=False).ratio() * 0.93
+        if collapsed > best:
+            best = collapsed
+    return round(best * 100.0, 2)
 
 
 @dataclass(frozen=True)
@@ -149,13 +160,25 @@ class _Catalog:
 
     def rank_fuzzy(self, normalized: str) -> list[tuple[float, str, str]]:
         best_by_canonical: dict[str, tuple[float, str]] = {}
+        col_norm = _collapse_repeated_chars(normalized)
+        has_repeats = col_norm != normalized and len(col_norm) >= 4
+        cutoff = self.fuzzy_threshold - self.fuzzy_min_margin
         for alias, canonical, label in self.fuzzy_candidates:
             # SequenceMatcher cannot exceed this length-only upper bound.  Skip
             # impossible candidates before running the more expensive matcher.
             max_possible = 200.0 * min(len(normalized), len(alias)) / (len(normalized) + len(alias))
+            if has_repeats:
+                col_alias = _collapse_repeated_chars(alias)
+                col_upper = (
+                    200.0
+                    * min(len(col_norm), len(col_alias))
+                    / max(1, len(col_norm) + len(col_alias))
+                    * 0.93
+                )
+                max_possible = max(max_possible, col_upper)
             # Runner-up aliases below the acceptance threshold still count for
             # ambiguity. Pruning them at threshold made the margin look larger.
-            if max_possible < self.fuzzy_threshold - self.fuzzy_min_margin:
+            if max_possible < cutoff:
                 continue
             score = _fuzzy_similarity(normalized, alias)
             previous = best_by_canonical.get(canonical)
