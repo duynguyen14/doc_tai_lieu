@@ -183,7 +183,7 @@ class ProductionExtractionService:
         filename: str,
         sha256: str,
     ) -> ProductionExtractionResponse:
-        runtime = self._kie if self.settings.cpu_extraction_engine == "ser_re" else self._student
+        runtime = self._kie if self.settings.cpu_extraction_engine in {"ser_re", "ser_pointer"} else self._student
         if self._http_client is None or runtime is None:
             raise ProductionExtractionError("Split production runtime is not initialized.")
         total_started = time.perf_counter()
