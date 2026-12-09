@@ -38,7 +38,7 @@ def test_default_page_type_mapping_file():
     assert [p.page_type for p in pages] == [
         "DIPLOMATIC_NOTE",
         "VISA_APPLICATION_FORM",
-        "PASSPORT_FRONT",
+        "HO_CHIEU",
         "OTHER",
         "OTHER",
     ]
