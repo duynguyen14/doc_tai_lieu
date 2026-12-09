@@ -748,8 +748,10 @@ class CpuPointerKieRuntime:
                 )
 
         if not clusters:
+            from app.services.kie_output import is_usable_passport_mrz
+
             valid_mrz = [
-                p for p in (getattr(ocr, "passport_results", None) or []) if getattr(p, "found", False)
+                p for p in (getattr(ocr, "passport_results", None) or []) if is_usable_passport_mrz(p)
             ]
             if len(valid_mrz) == 1:
                 people.append(

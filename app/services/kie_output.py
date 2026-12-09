@@ -277,6 +277,67 @@ def name_token_set(value: str | None) -> frozenset[str]:
     return frozenset(tokens)
 
 
+def fuzzy_name_tokens_match(
+    name_a: str | None,
+    name_b: str | None,
+    *,
+    min_token_ratio: float = 0.85,
+) -> bool:
+    """Order-independent 1-to-1 fuzzy token match tolerating 1-char OCR typos (e.g. ARTUROS vs ARTURO)."""
+    from difflib import SequenceMatcher
+
+    sa = name_token_set(name_a)
+    sb = name_token_set(name_b)
+    if len(sa) < 2 or len(sa) != len(sb):
+        return False
+    if sa == sb:
+        return True
+    remaining = list(sb - sa)
+    unmatched = list(sa - sb)
+    if len(unmatched) != len(remaining):
+        return False
+    for tok_a in unmatched:
+        best_idx = -1
+        best_ratio = 0.0
+        for idx, tok_b in enumerate(remaining):
+            ratio = SequenceMatcher(None, tok_a, tok_b).ratio()
+            if ratio > best_ratio:
+                best_ratio = ratio
+                best_idx = idx
+        if best_idx < 0 or best_ratio < min_token_ratio:
+            return False
+        remaining.pop(best_idx)
+    return True
+
+
+def is_usable_passport_mrz(result: Any) -> bool:
+    """Reject MRZ garbage that fails ICAO checksums or contains digits in MRZ names."""
+    if not getattr(result, "found", False):
+        return False
+    if getattr(result, "checksum_pass", False):
+        return True
+    fields = getattr(result, "fields", None) or {}
+    surname = str(fields.get("surname") or "").strip()
+    given = str(fields.get("given_names") or "").strip()
+    # ICAO 9303 MRZ names contain only A-Z and separators, never digits
+    if any(ch.isdigit() for ch in surname) or any(ch.isdigit() for ch in given):
+        return False
+    checks = getattr(result, "checks", None) or []
+    if checks:
+        def _chk_name(c: Any) -> str:
+            return str(c.get("name") if isinstance(c, dict) else getattr(c, "name", "") or "")
+        def _chk_pass(c: Any) -> bool:
+            return bool(c.get("passed") if isinstance(c, dict) else getattr(c, "passed", False))
+
+        passed_count = sum(1 for c in checks if _chk_pass(c))
+        doc_checks = [c for c in checks if _chk_name(c) == "document_number"]
+        doc_passed = any(_chk_pass(c) for c in doc_checks) if doc_checks else False
+        if not doc_passed or passed_count < 2:
+            return False
+    doc_num = re.sub(r"[^A-Z0-9]", "", str(fields.get("document_number") or "").upper())
+    return bool(doc_num)
+
+
 def normalize_full_name(value: str | None) -> str | None:
     if value is None:
         return None
@@ -469,7 +530,7 @@ def merge_passport_into_grounded(
             return _pp_key(existing_val) == _pp_key(new_val)
         return existing_val.strip().upper() == new_val.strip().upper()
 
-    valid_mrz = [r for r in passport_results if getattr(r, "found", False)]
+    valid_mrz = [r for r in passport_results if is_usable_passport_mrz(r)]
     for result in valid_mrz:
         fields = result.fields or {}
         raw_parts = [fields.get("surname"), fields.get("given_names")]
@@ -498,6 +559,15 @@ def merge_passport_into_grounded(
                 ]
                 if len(name_matches) == 1:
                     applicant = name_matches[0]
+                elif not name_matches:
+                    fuzzy_matches = [
+                        app
+                        for app in merged.applicants
+                        if not app.passport_number
+                        and any(fuzzy_name_tokens_match(item.value, full_name) for item in app.full_name)
+                    ]
+                    if len(fuzzy_matches) == 1:
+                        applicant = fuzzy_matches[0]
         if (
             applicant is None
             and len(valid_mrz) == 1

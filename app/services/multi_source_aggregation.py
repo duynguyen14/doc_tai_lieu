@@ -120,7 +120,9 @@ def _find_applicant(
         if len(matches) == 1:
             return matches[0]
 
-    # Order-independent exact name-token matching ONLY for letter applicants lacking passport_number
+    # Order-independent exact (then unique 1-to-1 fuzzy) name-token matching ONLY for letter applicants lacking passport_number
+    from app.services.kie_output import fuzzy_name_tokens_match
+
     mrz_name_toks = name_token_set(full_name)
     if len(mrz_name_toks) >= 2:
         name_matches = [
@@ -131,6 +133,15 @@ def _find_applicant(
         ]
         if len(name_matches) == 1:
             return name_matches[0]
+        if not name_matches:
+            fuzzy_matches = [
+                applicant
+                for applicant in applicants
+                if not any(v for v in applicant.passport_number if v)
+                and any(fuzzy_name_tokens_match(name, full_name) for name in applicant.full_name if name)
+            ]
+            if len(fuzzy_matches) == 1:
+                return fuzzy_matches[0]
 
     # Single MRZ-seeded applicant fallback (no passport_number and no full_name yet)
     if (
@@ -178,7 +189,9 @@ def build_multi_source_output(
                     normalized_names.append(norm)
             app.full_name = normalized_names or [None]
 
-    valid_mrz = [r for r in passport_results if r.found]
+    from app.services.kie_output import is_usable_passport_mrz
+
+    valid_mrz = [r for r in passport_results if is_usable_passport_mrz(r)]
     for result in valid_mrz:
         fields = result.fields
         full_name = _full_name(fields)

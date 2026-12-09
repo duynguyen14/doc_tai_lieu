@@ -84,3 +84,59 @@ def test_unmatched_passport_is_returned_as_another_applicant_option() -> None:
     assert len(output.applicants) == 1
     assert output.applicants[0].passport_number == ["AB1234567"]
     assert output.applicants[0].nationality == ["USA"]
+
+
+def test_failed_icao_checksum_mrz_garbage_is_rejected() -> None:
+    mapper = BusinessCatalogMapper.from_path(Path("config/business_catalog.v1.json"))
+    target = {"n": {}, "a": []}
+    garbage = PassportMrzPageResult(
+        page_number=12,
+        found=True,
+        checksum_pass=False,
+        fields={
+            "document_code": "X5",
+            "surname": "0XIQICXCIQIIS0XIIIC37IS2QI3I1IIC2XIIS",
+            "given_names": None,
+            "document_number": "3IIDI0IXI",
+            "nationality": "IIC",
+            "birth_date": None,
+            "sex": "0",
+            "expiry_date": None,
+        },
+        checks=[
+            {"name": "document_number", "expected": "1", "actual": "Q", "passed": False},
+            {"name": "birth_date", "expected": "9", "actual": "T", "passed": False},
+            {"name": "expiry_date", "expected": "5", "actual": "I", "passed": False},
+            {"name": "composite", "expected": "8", "actual": "<", "passed": False},
+        ],
+    )
+    output = build_multi_source_output(target, [garbage], mapper)
+    assert output.applicants == []
+
+
+def test_fuzzy_name_token_merge_handles_one_char_ocr_typo() -> None:
+    mapper = BusinessCatalogMapper.from_path(Path("config/business_catalog.v1.json"))
+    target = {
+        "n": {},
+        "a": [{"nm": "ARTUROS GALLEGOS", "sex": "M"}],
+    }
+    valid_pp = PassportMrzPageResult(
+        page_number=17,
+        found=True,
+        checksum_pass=True,
+        fields={
+            "document_code": "P<",
+            "surname": "GALLEGOS",
+            "given_names": "ARTURO",
+            "document_number": "X00169333",
+            "nationality": "USA",
+            "birth_date": "1980-07-17",
+            "sex": "M",
+            "expiry_date": "2031-04-01",
+        },
+    )
+    output = build_multi_source_output(target, [valid_pp], mapper)
+    assert len(output.applicants) == 1
+    assert output.applicants[0].passport_number == ["X00169333"]
+    assert "ARTUROS GALLEGOS" in output.applicants[0].full_name
+    assert "GALLEGOS ARTURO" in output.applicants[0].full_name
