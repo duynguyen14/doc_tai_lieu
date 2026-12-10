@@ -150,3 +150,88 @@ def test_field_extract_enforces_api_key():
     assert ok.status_code == 200
     assert ok.json()["value"] == "NG4"
     assert ok.json()["mapping_status"] == "MAPPED"
+
+
+def test_field_extract_broad_date_formats_and_ocr_stutters():
+    b64 = base64.b64encode(b"\x89PNG\r\n\x1a\nfake").decode("ascii")
+    cases = [
+        ("Từ ngày: 10/08/2026", "entry_date", "10/08/2026"),
+        ("DOB 21.08.1988", "date_of_birth", "21/08/1988"),
+        ("2026-08-10", "entry_date", "10/08/2026"),
+        ("20026-08-10", "entry_date", "10/08/2026"),
+        ("10 08 2026", "entry_date", "10/08/2026"),
+        ("1O/08/2026", "entry_date", "10/08/2026"),
+        ("l0/08/2026", "entry_date", "10/08/2026"),
+        ("100/08/2026", "entry_date", "10/08/2026"),
+        ("10/008/2026", "entry_date", "10/08/2026"),
+        ("10/08/20028", "exit_date", "10/08/2028"),
+        ("08/25/2027", "exit_date", "25/08/2027"),
+        ("10082026", "entry_date", "10/08/2026"),
+        ("20260810", "entry_date", "10/08/2026"),
+        ("10/08/26", "entry_date", "10/08/2026"),
+        ("21/08/88", "date_of_birth", "21/08/1988"),
+        ("11 MAR / MARS 2029", "passport_expiration", "11/03/2029"),
+        ("21 AUG/AOÛT 1988", "date_of_birth", "21/08/1988"),
+        ("16 FEB/FÉV 2028", "passport_expiration", "16/02/2028"),
+        ("1er mai 2026", "entry_date", "01/05/2026"),
+        ("Augusst 10, 20026", "entry_date", "10/08/2026"),
+        ("Septtember 3, 2026", "entry_date", "03/09/2026"),
+        ("Hà Nội, ngày 3 tháang 12 năam 20026", "issue_date", "03/12/2026"),
+    ]
+    for raw, fld, expected in cases:
+        res = _make_client(raw).post(
+            "/api/v1/ocr/field-extract", json={"image_base64": b64, "field": fld}
+        )
+        assert res.status_code == 200, f"failed HTTP for {raw!r}"
+        body = res.json()
+        assert body["value"] == expected, f"raw={raw!r} fld={fld}: got {body}"
+        assert body["mapping_status"] == "NORMALIZED"
+
+    # Invalid calendar date must not normalize
+    bad = _make_client("32/13/2026").post(
+        "/api/v1/ocr/field-extract", json={"image_base64": b64, "field": "entry_date"}
+    )
+    assert bad.status_code == 200
+    assert bad.json()["mapping_status"] == "UNMAPPED"
+
+
+def test_field_extract_strong_catalog_and_identity_normalization():
+    b64 = base64.b64encode(b"\x89PNG\r\n\x1a\nfake").decode("ascii")
+    catalog_cases = [
+        ("Số lần nhập cảnh: Mulultiplee", "number_of_entries", "2"),
+        ("Nhiiều lần", "number_of_entries", "2"),
+        ("Single-entry visa", "number_of_entries", "1"),
+        ("F / NỮ", "gender", "F"),
+        ("M / NAM", "gender", "M"),
+        ("Femaale", "gender", "F"),
+        ("Hộ chiếu công vụ", "passport_type", "O"),
+        ("Diplomatikk passport", "passport_type", "D"),
+        ("P<", "passport_type", "P"),
+        ("Thị thực NG 4", "visa_type", "NG4"),
+        ("Visa NG-2", "visa_type", "NG2"),
+        ("Quốc tịch: Nhâật Bản", "nationality", "JPN"),
+        ("JAPAN / NHẬT BẢN", "nationality", "JPN"),
+        ("Viêệt Nam", "nationality", "VNM"),
+        ("United Statess", "nationality", "USA"),
+    ]
+    for raw, fld, expected in catalog_cases:
+        res = _make_client(raw).post(
+            "/api/v1/ocr/field-extract", json={"image_base64": b64, "field": fld}
+        )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["field"] == fld
+        assert body["value"] == expected, f"raw={raw!r} fld={fld}: got {body}"
+        assert body["mapping_status"] == "MAPPED"
+
+    # Identity with label prefix
+    r_pp = _make_client("Passport No.: X00104975").post(
+        "/api/v1/ocr/field-extract", json={"image_base64": b64, "field": "passport_no"}
+    )
+    assert r_pp.json()["field"] == "passport_no"
+    assert r_pp.json()["value"] == "X00104975"
+
+    r_nm = _make_client("1. Full name: CIARA SARAH RICHARDS 3").post(
+        "/api/v1/ocr/field-extract", json={"image_base64": b64, "field": "full_name"}
+    )
+    assert r_nm.json()["value"] == "CIARA SARAH RICHARDS"

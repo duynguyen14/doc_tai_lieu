@@ -643,17 +643,11 @@ class ProductionExtractionService:
         self, *, image_bytes: bytes, field: str | None = None
     ):
         """OCR a single cropped/full image and optionally normalize/map it by field catalog."""
-        import re
         from app.schemas.production_extraction import (
             FieldExtractResponse,
             InternalImageOcrResponse,
         )
-        from app.services.kie_output import (
-            CODE_FIELDS,
-            DATE_FIELDS,
-            date_candidates,
-            normalize_full_name,
-        )
+        from app.services.field_extract_normalizer import normalize_field_extract_value
 
         if not self._ready:
             raise ProductionExtractionError(self._error or "CPU models are not ready.")
@@ -681,72 +675,15 @@ class ProductionExtractionService:
                 f"OCR service returned HTTP {response.status_code}: "
                 f"{detail or 'unknown error'}"
             )
-        from app.services.multi_source_aggregation import _repair_ctc_stuttered_date
 
         ocr_res = InternalImageOcrResponse.model_validate(response.json())
         raw_text = " ".join((ocr_res.raw_text or "").split()).strip()
-        field_key = (field or "").strip().lower() or None
-        if field_key and "." in field_key:
-            field_key = field_key.split(".", 1)[1].strip() or None
-
-        # Map common FE/API aliases to internal normalizer keys while preserving caller's field_key in response
-        alias_map = {
-            "passport_no": "passport_number",
-            "pp": "passport_number",
-            "nm": "full_name",
-            "sex": "gender",
-            "nat": "nationality",
-            "pt": "passport_type",
-            "vt": "visa_type",
-            "ne": "number_of_entries",
-            "dob": "date_of_birth",
-            "in": "entry_date",
-            "out": "exit_date",
-            "pid": "passport_issue_date",
-            "pex": "passport_expiration",
-        }
-        norm_field = alias_map.get(field_key, field_key) if field_key else None
-
-        value: str | None = raw_text or None
-        mapping_status = "NOT_APPLICABLE"
-        candidates: list[str] = []
-
-        if norm_field and raw_text:
-            if norm_field in CODE_FIELDS and self._catalog_mapper is not None:
-                decision = self._catalog_mapper.map_decision(norm_field, raw_text, 1)
-                if decision.status == "UNMAPPED":
-                    value = raw_text
-                    mapping_status = "UNMAPPED"
-                elif decision.status == "AMBIGUOUS":
-                    candidates = [item["code"] for item in decision.candidates if item.get("code")]
-                    value = candidates[0] if candidates else raw_text
-                    mapping_status = "AMBIGUOUS"
-                elif decision.canonical_value:
-                    value = decision.canonical_value
-                    mapping_status = "MAPPED"
-                else:
-                    value = raw_text
-                    mapping_status = "UNMAPPED"
-            elif norm_field in DATE_FIELDS:
-                cands = date_candidates(raw_text, prefer_dmy=self.settings.cpu_date_prefer_dmy)
-                if not cands:
-                    repaired = _repair_ctc_stuttered_date(raw_text)
-                    if repaired:
-                        cands = date_candidates(repaired, prefer_dmy=self.settings.cpu_date_prefer_dmy)
-                if cands:
-                    value = cands[0]
-                    candidates = cands[1:]
-                    mapping_status = "NORMALIZED"
-                else:
-                    value = raw_text
-                    mapping_status = "UNMAPPED"
-            elif norm_field == "full_name":
-                value = normalize_full_name(raw_text) or raw_text
-                mapping_status = "NORMALIZED"
-            elif norm_field == "passport_number":
-                cleaned_pp = re.sub(r"[^A-Z0-9]", "", raw_text.upper())
-                value = cleaned_pp or raw_text
-                mapping_status = "NORMALIZED"
+        field_key, value, mapping_status, candidates = normalize_field_extract_value(
+            raw_text=raw_text,
+            field=field,
+            catalog_mapper=self._catalog_mapper,
+            prefer_dmy=self.settings.cpu_date_prefer_dmy,
+        )
 
         return FieldExtractResponse(
             field=field_key,
