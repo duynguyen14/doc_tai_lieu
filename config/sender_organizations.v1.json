@@ -1,0 +1,2220 @@
+{
+  "version": "sender-organizations-v1",
+  "source": "User-supplied MA, TEN, TEN_EN; MA_1/MA_2/PHAN_LOAI excluded",
+  "source_sha256": "a2bf246507a15094fb606cf8c442440ea241927e76bd147236dec0a245bb87f3",
+  "items": [
+    {
+      "canonical": "DAH1",
+      "name": "Đại sứ quán Cộng hòa Ác-hen-ti-na tại Việt Nam",
+      "name_en": "Embassy of the Argentina Republic in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Ác-hen-ti-na tại Việt Nam",
+        "Embassy of the Argentina Republic in Vietnam",
+        "Embassy of the Argentina Republic"
+      ]
+    },
+    {
+      "canonical": "DAL",
+      "name": "Đại sứ quán Ai-len tại Việt Nam",
+      "name_en": "Embassy of Ireland in Vietnam",
+      "aliases": [
+        "Đại sứ quán Ai-len tại Việt Nam",
+        "Embassy of Ireland in Vietnam",
+        "Embassy of Ireland"
+      ]
+    },
+    {
+      "canonical": "DAD1",
+      "name": "Đại sứ quán Cộng hòa Ấn Độ tại Việt Nam",
+      "name_en": "Embassy of the Republic of India in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Ấn Độ tại Việt Nam",
+        "Embassy of the Republic of India in Vietnam",
+        "Embassy of the Republic of India"
+      ]
+    },
+    {
+      "canonical": "DAGL1",
+      "name": "Đại sứ quán Cộng hòa Ăng-gô-la tại Việt Nam",
+      "name_en": "Embassy of the Republic of Angola in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Ăng-gô-la tại Việt Nam",
+        "Embassy of the Republic of Angola in Vietnam",
+        "Embassy of the Republic of Angola"
+      ]
+    },
+    {
+      "canonical": "DAG1",
+      "name": "Đại sứ quán Cộng hòa An-giê-ri Dân chủ và Nhân dân tại Việt Nam",
+      "name_en": "Embassy of the People's Democratic Republic of Algeria in Vienam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa An-giê-ri Dân chủ và Nhân dân tại Việt Nam",
+        "Embassy of the People's Democratic Republic of Algeria in Vienam"
+      ]
+    },
+    {
+      "canonical": "DAB",
+      "name": "Đại sứ quán Liên hiệp Vương quốc Anh và Bắc Ai-len tại Việt Nam",
+      "name_en": "Embassy of the United Kingdom of Great Britain and Northern Ireland in Vietnam",
+      "aliases": [
+        "Đại sứ quán Liên hiệp Vương quốc Anh và Bắc Ai-len tại Việt Nam",
+        "Embassy of the United Kingdom of Great Britain and Northern Ireland in Vietnam",
+        "Embassy of the United Kingdom of Great Britain and Northern Ireland",
+        "British Embassy",
+        "British Embassy Hanoi",
+        "UK Embassy",
+        "Embassy of the United Kingdom",
+        "Đại sứ quán Anh"
+      ]
+    },
+    {
+      "canonical": "DAO1",
+      "name": "Đại sứ quán Cộng hòa Áo tại Việt Nam",
+      "name_en": "Embassy of the Republic of Austria in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Áo tại Việt Nam",
+        "Embassy of the Republic of Austria in Vietnam",
+        "Embassy of the Republic of Austria"
+      ]
+    },
+    {
+      "canonical": "DARA",
+      "name": "Đại sứ quán Cộng hòa Ả-rập Ai-cập tại Việt Nam",
+      "name_en": "Embassy of Arab Republic of Egypt in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Ả-rập Ai-cập tại Việt Nam",
+        "Embassy of Arab Republic of Egypt in Vietnam",
+        "Embassy of Arab Republic of Egypt"
+      ]
+    },
+    {
+      "canonical": "DAR1",
+      "name": "Đại sứ quán Các tiểu Vương quốc Ả-rập Thống nhất tại Việt Nam",
+      "name_en": "Embassy of the United Arab Emirates in Vietnam",
+      "aliases": [
+        "Đại sứ quán Các tiểu Vương quốc Ả-rập Thống nhất tại Việt Nam",
+        "Embassy of the United Arab Emirates in Vietnam",
+        "Embassy of the United Arab Emirates"
+      ]
+    },
+    {
+      "canonical": "DARX",
+      "name": "Đại sứ quán Vương quốc Ả-rập Xê-út tại Việt Nam",
+      "name_en": "Embassy of the Kingdom of Saudi Arabia in Vietnam",
+      "aliases": [
+        "Đại sứ quán Vương quốc Ả-rập Xê-út tại Việt Nam",
+        "Embassy of the Kingdom of Saudi Arabia in Vietnam",
+        "Embassy of the Kingdom of Saudi Arabia"
+      ]
+    },
+    {
+      "canonical": "DBL1",
+      "name": "Đại sứ quán Cộng hòa Ba Lan tại Việt Nam",
+      "name_en": "Embassy of the Republic of Poland in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Ba Lan tại Việt Nam",
+        "Embassy of the Republic of Poland in Vietnam",
+        "Embassy of the Republic of Poland"
+      ]
+    },
+    {
+      "canonical": "DBLD1",
+      "name": "Đại sứ quán Cộng hòa Nhân dân Băng-la-đét tại Việt Nam",
+      "name_en": "Embassy of the People's Republic of Bangladesh in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Nhân dân Băng-la-đét tại Việt Nam",
+        "Embassy of the People's Republic of Bangladesh in Vietnam",
+        "Embassy of the People's Republic of Bangladesh"
+      ]
+    },
+    {
+      "canonical": "DBLR1",
+      "name": "Đại sứ quán Cộng hòa Bê-la-rút tại Việt Nam",
+      "name_en": "Embassy of the Republic of Belarus in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Bê-la-rút tại Việt Nam",
+        "Embassy of the Republic of Belarus in Vietnam",
+        "Embassy of the Republic of Belarus"
+      ]
+    },
+    {
+      "canonical": "DBI1",
+      "name": "Đại sứ quán Vương quốc Bỉ tại Việt Nam",
+      "name_en": "Embassy of the Kingdom of Belgium in Vietnam",
+      "aliases": [
+        "Đại sứ quán Vương quốc Bỉ tại Việt Nam",
+        "Embassy of the Kingdom of Belgium in Vietnam",
+        "Embassy of the Kingdom of Belgium"
+      ]
+    },
+    {
+      "canonical": "DBX",
+      "name": "Đại sứ quán Cộng hòa Liên bang Bra-xin tại Việt Nam",
+      "name_en": "Embassy of the Federative Republic of Brazil in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Liên bang Bra-xin tại Việt Nam",
+        "Embassy of the Federative Republic of Brazil in Vietnam",
+        "Embassy of the Federative Republic of Brazil"
+      ]
+    },
+    {
+      "canonical": "DBR1",
+      "name": "Đại sứ quán Bru-nây tại Việt Nam",
+      "name_en": "Embassy of Brunei Darussalam in Vietnam",
+      "aliases": [
+        "Đại sứ quán Bru-nây tại Việt Nam",
+        "Embassy of Brunei Darussalam in Vietnam",
+        "Embassy of Brunei Darussalam"
+      ]
+    },
+    {
+      "canonical": "DBG1",
+      "name": "Đại sứ quán Cộng hòa Bun-ga-ri tại Việt Nam",
+      "name_en": "Embassy of the Republic of Bulgaria in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Bun-ga-ri tại Việt Nam",
+        "Embassy of the Republic of Bulgaria in Vietnam",
+        "Embassy of the Republic of Bulgaria"
+      ]
+    },
+    {
+      "canonical": "DBT",
+      "name": "Đại sứ quán Vương quốc Bu-tan tại Việt Nam",
+      "name_en": "Embassy of the Kingdom of Bhutan in Vietnam",
+      "aliases": [
+        "Đại sứ quán Vương quốc Bu-tan tại Việt Nam",
+        "Embassy of the Kingdom of Bhutan in Vietnam",
+        "Embassy of the Kingdom of Bhutan"
+      ]
+    },
+    {
+      "canonical": "DCPC",
+      "name": "Đại sứ quán Vương quốc Cam-pu-chia tại Việt Nam",
+      "name_en": "Embassy of the Kingdom of Cambodia in Vietnam",
+      "aliases": [
+        "Đại sứ quán Vương quốc Cam-pu-chia tại Việt Nam",
+        "Embassy of the Kingdom of Cambodia in Vietnam",
+        "Embassy of the Kingdom of Cambodia"
+      ]
+    },
+    {
+      "canonical": "DCND",
+      "name": "Đại sứ quán Nhà nước Ca-na-đa tại Việt Nam",
+      "name_en": "Embassy of Canada in Vietnam",
+      "aliases": [
+        "Đại sứ quán Nhà nước Ca-na-đa tại Việt Nam",
+        "Embassy of Canada in Vietnam",
+        "Embassy of Canada"
+      ]
+    },
+    {
+      "canonical": "DCT1",
+      "name": "Đại sứ quán Nhà nước Ca-ta tại Việt Nam",
+      "name_en": "Embassy of the State Qatar in Vietnam",
+      "aliases": [
+        "Đại sứ quán Nhà nước Ca-ta tại Việt Nam",
+        "Embassy of the State Qatar in Vietnam",
+        "Embassy of the State Qatar"
+      ]
+    },
+    {
+      "canonical": "DCL1",
+      "name": "Đại sứ quán Cộng hòa Chi Lê tại Việt Nam",
+      "name_en": "Embassy of the Republic of Chile in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Chi Lê tại Việt Nam",
+        "Embassy of the Republic of Chile in Vietnam",
+        "Embassy of the Republic of Chile",
+        "Embassy of Chile"
+      ]
+    },
+    {
+      "canonical": "DCO1",
+      "name": "Đại sứ quán Nhà nước Cô-oét tại Việt Nam",
+      "name_en": "Embassy of the State of Kuwait in Vietnam",
+      "aliases": [
+        "Đại sứ quán Nhà nước Cô-oét tại Việt Nam",
+        "Embassy of the State of Kuwait in Vietnam",
+        "Embassy of the State of Kuwait"
+      ]
+    },
+    {
+      "canonical": "DCB1",
+      "name": "Đại sứ quán Cộng hòa Cu-ba tại Việt Nam",
+      "name_en": "Embassy of the Republic of Cuba in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Cu-ba tại Việt Nam",
+        "Embassy of the Republic of Cuba in Vietnam",
+        "Embassy of the Republic of Cuba"
+      ]
+    },
+    {
+      "canonical": "DHQ1",
+      "name": "Đại sứ quán Đại Hàn Dân Quốc tại Việt Nam",
+      "name_en": "Embassy of the Republic of Korea in Vietnam",
+      "aliases": [
+        "Đại sứ quán Đại Hàn Dân Quốc tại Việt Nam",
+        "Embassy of the Republic of Korea in Vietnam",
+        "Embassy of the Republic of Korea",
+        "Korean Embassy",
+        "Embassy of South Korea",
+        "Đại sứ quán Hàn Quốc",
+        "Embassy of Republic of Korea"
+      ]
+    },
+    {
+      "canonical": "DDM1",
+      "name": "Đại sứ quán Vương quốc Đan Mạch tại Việt Nam",
+      "name_en": "Embassy of the Kingdom of Denmark in Vietnam",
+      "aliases": [
+        "Đại sứ quán Vương quốc Đan Mạch tại Việt Nam",
+        "Embassy of the Kingdom of Denmark in Vietnam",
+        "Embassy of the Kingdom of Denmark"
+      ]
+    },
+    {
+      "canonical": "DD1",
+      "name": "Đại sứ quán Cộng hòa Liên bang Đức tại Việt Nam",
+      "name_en": "Embassy of the Federal Republic of Germany in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Liên bang Đức tại Việt Nam",
+        "Embassy of the Federal Republic of Germany in Vietnam",
+        "Embassy of the Federal Republic of Germany"
+      ]
+    },
+    {
+      "canonical": "DHL1",
+      "name": "Đại sứ quán Vương quốc Hà Lan tại Việt Nam",
+      "name_en": "Embassy of the Kingdom of the Netherlands in Vietnam",
+      "aliases": [
+        "Đại sứ quán Vương quốc Hà Lan tại Việt Nam",
+        "Embassy of the Kingdom of the Netherlands in Vietnam",
+        "Embassy of the Kingdom of the Netherlands"
+      ]
+    },
+    {
+      "canonical": "DHK1",
+      "name": "Đại sứ quán Hợp chủng quốc Hoa Kỳ tại Việt Nam",
+      "name_en": "Embassy of the United States of America in Vietnam",
+      "aliases": [
+        "Đại sứ quán Hợp chủng quốc Hoa Kỳ tại Việt Nam",
+        "Embassy of the United States of America in Vietnam",
+        "Embassy of the United States of America",
+        "U.S. Embassy",
+        "US Embassy",
+        "US Embassy Hanoi",
+        "Embassy of the United States",
+        "American Embassy",
+        "Đại sứ quán Mỹ",
+        "Đại sứ quán Hoa Kỳ",
+        "Embassy of USA"
+      ]
+    },
+    {
+      "canonical": "DHG1",
+      "name": "Đại sứ quán Hung-ga-ri tại Việt Nam",
+      "name_en": "Embassy of Hungary in Vietnam",
+      "aliases": [
+        "Đại sứ quán Hung-ga-ri tại Việt Nam",
+        "Embassy of Hungary in Vietnam",
+        "Embassy of Hungary"
+      ]
+    },
+    {
+      "canonical": "DHY1",
+      "name": "Đại sứ quán Cộng hòa Hy Lạp tại Việt Nam",
+      "name_en": "Embassy of Hellenic Republic in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Hy Lạp tại Việt Nam",
+        "Embassy of Hellenic Republic in Vietnam",
+        "Embassy of Hellenic Republic"
+      ]
+    },
+    {
+      "canonical": "DID1",
+      "name": "Đại sứ quán Cộng hòa In-đô-nê-xi-a tại Việt Nam",
+      "name_en": "Embassy of the Republic of Indonesia in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa In-đô-nê-xi-a tại Việt Nam",
+        "Embassy of the Republic of Indonesia in Vietnam",
+        "Embassy of the Republic of Indonesia"
+      ]
+    },
+    {
+      "canonical": "DIRC",
+      "name": "Đại sứ quán Cộng hòa I-rắc tại Việt Nam",
+      "name_en": "Embassy of the Republic of Iraq in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa I-rắc tại Việt Nam",
+        "Embassy of the Republic of Iraq in Vietnam",
+        "Embassy of the Republic of Iraq"
+      ]
+    },
+    {
+      "canonical": "DIRN1",
+      "name": "Đại sứ quán Cộng hòa Hồi giáo I-ran tại Việt Nam",
+      "name_en": "Embassy of the Islamic Republic of Iran in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Hồi giáo I-ran tại Việt Nam",
+        "Embassy of the Islamic Republic of Iran in Vietnam",
+        "Embassy of the Islamic Republic of Iran",
+        "Embassy of Iran",
+        "Iranian Embassy"
+      ]
+    },
+    {
+      "canonical": "DITA",
+      "name": "Đại sứ quán Cộng hòa I-ta-li-a tại Việt Nam",
+      "name_en": "Embassy of the Republic of Italy in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa I-ta-li-a tại Việt Nam",
+        "Embassy of the Republic of Italy in Vietnam",
+        "Embassy of the Republic of Italy"
+      ]
+    },
+    {
+      "canonical": "DIXR",
+      "name": "Đại sứ quán Nhà nước I-xra-en tại Việt Nam",
+      "name_en": "Embassy of the State Israel in Vietnam",
+      "aliases": [
+        "Đại sứ quán Nhà nước I-xra-en tại Việt Nam",
+        "Embassy of the State Israel in Vietnam",
+        "Embassy of the State Israel"
+      ]
+    },
+    {
+      "canonical": "DLA1",
+      "name": "Đại sứ quán Cộng hòa Dân chủ Nhân dân Lào tại Việt Nam",
+      "name_en": "Embassy of the Lao People's Democratic Republic in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Dân chủ Nhân dân Lào tại Việt Nam",
+        "Embassy of the Lao People's Democratic Republic in Vietnam",
+        "Embassy of the Lao People's Democratic Republic"
+      ]
+    },
+    {
+      "canonical": "DLB1",
+      "name": "Đại sứ quán Nhà nước Li-bi tại Việt Nam",
+      "name_en": "Embassy of the State of Libya in Vietnam",
+      "aliases": [
+        "Đại sứ quán Nhà nước Li-bi tại Việt Nam",
+        "Embassy of the State of Libya in Vietnam",
+        "Embassy of the State of Libya"
+      ]
+    },
+    {
+      "canonical": "DLX",
+      "name": "Đại sứ quán Đại Công quốc Lúc-xăm-bua tại Việt Nam",
+      "name_en": "Embassy of the Grand-Duchy of Luxembourg in Vietnam",
+      "aliases": [
+        "Đại sứ quán Đại Công quốc Lúc-xăm-bua tại Việt Nam",
+        "Embassy of the Grand-Duchy of Luxembourg in Vietnam",
+        "Embassy of the Grand-Duchy of Luxembourg"
+      ]
+    },
+    {
+      "canonical": "DML1",
+      "name": "Đại sứ quán Ma-lai-xi-a tại Việt Nam",
+      "name_en": "Embassy of Malaysia in Vietnam",
+      "aliases": [
+        "Đại sứ quán Ma-lai-xi-a tại Việt Nam",
+        "Embassy of Malaysia in Vietnam",
+        "Embassy of Malaysia"
+      ]
+    },
+    {
+      "canonical": "DMT",
+      "name": "Đại sứ quán Cộng hòa Man-ta tại Việt Nam",
+      "name_en": "Embassy of the Republic of Malta in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Man-ta tại Việt Nam",
+        "Embassy of the Republic of Malta in Vietnam",
+        "Embassy of the Republic of Malta"
+      ]
+    },
+    {
+      "canonical": "DMR1",
+      "name": "Đại sứ quán Vương quốc Ma Rốc tại Việt Nam",
+      "name_en": "Embassy of the Kingdom of Morocco in Vietnam",
+      "aliases": [
+        "Đại sứ quán Vương quốc Ma Rốc tại Việt Nam",
+        "Embassy of the Kingdom of Morocco in Vietnam",
+        "Embassy of the Kingdom of Morocco"
+      ]
+    },
+    {
+      "canonical": "DMH1",
+      "name": "Đại sứ quán Liên bang Mê-hi-cô tại Việt Nam",
+      "name_en": "Embassy of the Union of Mexico in Vietnam",
+      "aliases": [
+        "Đại sứ quán Liên bang Mê-hi-cô tại Việt Nam",
+        "Embassy of the Union of Mexico in Vietnam",
+        "Embassy of the Union of Mexico"
+      ]
+    },
+    {
+      "canonical": "DMA1",
+      "name": "Đại sứ quán Cộng hòa Liên bang Mi-an-ma tại Việt Nam",
+      "name_en": "Embassy of the Republic of the Union of Myanmar in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Liên bang Mi-an-ma tại Việt Nam",
+        "Embassy of the Republic of the Union of Myanmar in Vietnam",
+        "Embassy of the Republic of the Union of Myanmar"
+      ]
+    },
+    {
+      "canonical": "DMD1",
+      "name": "Đại sứ quán Cộng hòa Mô-dăm-bích tại Việt Nam",
+      "name_en": "Embassy of the Republic of Mozambique in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Mô-dăm-bích tại Việt Nam",
+        "Embassy of the Republic of Mozambique in Vietnam",
+        "Embassy of the Republic of Mozambique"
+      ]
+    },
+    {
+      "canonical": "DMC1",
+      "name": "Đại sứ quán Mông Cổ tại Việt Nam",
+      "name_en": "Embassy of Mongolia in Vietnam",
+      "aliases": [
+        "Đại sứ quán Mông Cổ tại Việt Nam",
+        "Embassy of Mongolia in Vietnam",
+        "Embassy of Mongolia"
+      ]
+    },
+    {
+      "canonical": "DMRT",
+      "name": "Đại sứ quán Cộng hòa Hồi giáo Mô-ri-ta-ni tại Việt Nam",
+      "name_en": "Embassy of the Islamic Republic of Mauritania in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Hồi giáo Mô-ri-ta-ni tại Việt Nam",
+        "Embassy of the Islamic Republic of Mauritania in Vietnam",
+        "Embassy of the Islamic Republic of Mauritania"
+      ]
+    },
+    {
+      "canonical": "DNU1",
+      "name": "Đại sứ quán Vương quốc Na Uy tại Việt Nam",
+      "name_en": "Embassy of the Kingdom of Norway in Vietnam",
+      "aliases": [
+        "Đại sứ quán Vương quốc Na Uy tại Việt Nam",
+        "Embassy of the Kingdom of Norway in Vietnam",
+        "Embassy of the Kingdom of Norway"
+      ]
+    },
+    {
+      "canonical": "DNPH",
+      "name": "Đại sứ quán Cộng hòa Nam Phi tại Việt Nam",
+      "name_en": "Embassy of the Republic of South Africa in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Nam Phi tại Việt Nam",
+        "Embassy of the Republic of South Africa in Vietnam",
+        "Embassy of the Republic of South Africa"
+      ]
+    },
+    {
+      "canonical": "DNG1",
+      "name": "Đại sứ quán Liên bang Nga tại Việt Nam",
+      "name_en": "Embassy of Russian Federation in Vietnam",
+      "aliases": [
+        "Đại sứ quán Liên bang Nga tại Việt Nam",
+        "Embassy of Russian Federation in Vietnam",
+        "Embassy of Russian Federation",
+        "Russian Embassy",
+        "Embassy of Russia",
+        "Đại sứ quán Nga"
+      ]
+    },
+    {
+      "canonical": "DNB1",
+      "name": "Đại sứ quán Nhật Bản tại Việt Nam",
+      "name_en": "Embassy of Japan in Vietnam",
+      "aliases": [
+        "Đại sứ quán Nhật Bản tại Việt Nam",
+        "Embassy of Japan in Vietnam",
+        "Embassy of Japan",
+        "Japanese Embassy",
+        "Đại sứ quán Nhật Bản"
+      ]
+    },
+    {
+      "canonical": "DNGR1",
+      "name": "Đại sứ quán Cộng hòa Liên bang Ni-giê-ri-a tại Việt Nam",
+      "name_en": "Embassy of the Federal Republic of Nigeria in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Liên bang Ni-giê-ri-a tại Việt Nam",
+        "Embassy of the Federal Republic of Nigeria in Vietnam",
+        "Embassy of the Federal Republic of Nigeria"
+      ]
+    },
+    {
+      "canonical": "DND1",
+      "name": "Đại sứ quán Niu Di-lân tại Việt Nam",
+      "name_en": "Embassy of New Zealand in Vietnam",
+      "aliases": [
+        "Đại sứ quán Niu Di-lân tại Việt Nam",
+        "Embassy of New Zealand in Vietnam",
+        "Embassy of New Zealand"
+      ]
+    },
+    {
+      "canonical": "DOM",
+      "name": "Đại sứ quán Vương quốc Ô-man tại Việt Nam",
+      "name_en": "Embassy of the Sultanate of Oman in Vietnam",
+      "aliases": [
+        "Đại sứ quán Vương quốc Ô-man tại Việt Nam",
+        "Embassy of the Sultanate of Oman in Vietnam",
+        "Embassy of the Sultanate of Oman"
+      ]
+    },
+    {
+      "canonical": "DOT",
+      "name": "Đại sứ quán Ô-xtơ-rây-li-a tại Việt Nam",
+      "name_en": "Embassy of Australia in Vietnam",
+      "aliases": [
+        "Đại sứ quán Ô-xtơ-rây-li-a tại Việt Nam",
+        "Embassy of Australia in Vietnam",
+        "Embassy of Australia"
+      ]
+    },
+    {
+      "canonical": "DPKX",
+      "name": "Đại sứ quán Cộng hòa Hồi giáo Pa-ki-xtan tại Việt Nam",
+      "name_en": "Embassy of the Islamic Republic of Pakistan in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Hồi giáo Pa-ki-xtan tại Việt Nam",
+        "Embassy of the Islamic Republic of Pakistan in Vietnam",
+        "Embassy of the Islamic Republic of Pakistan"
+      ]
+    },
+    {
+      "canonical": "DPLX",
+      "name": "Đại sứ quán Nhà nước Pa-le-xtin tại Việt Nam",
+      "name_en": "Embassy of the State of Palestine in Vietnam",
+      "aliases": [
+        "Đại sứ quán Nhà nước Pa-le-xtin tại Việt Nam",
+        "Embassy of the State of Palestine in Vietnam",
+        "Embassy of the State of Palestine"
+      ]
+    },
+    {
+      "canonical": "DPNM",
+      "name": "Đại sứ quán Cộng hòa Pa-na-ma tại Việt Nam",
+      "name_en": "Embassy of the Republic of Panama in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Pa-na-ma tại Việt Nam",
+        "Embassy of the Republic of Panama in Vietnam",
+        "Embassy of the Republic of Panama"
+      ]
+    },
+    {
+      "canonical": "DPLA",
+      "name": "Đại sứ quán Cộng hòa Phần Lan tại Việt Nam",
+      "name_en": "Embassy of the Republic of Finland in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Phần Lan tại Việt Nam",
+        "Embassy of the Republic of Finland in Vietnam",
+        "Embassy of the Republic of Finland"
+      ]
+    },
+    {
+      "canonical": "DPHA",
+      "name": "Đại sứ quán Cộng hòa Pháp tại Việt Nam",
+      "name_en": "Embassy of the Republic of France in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Pháp tại Việt Nam",
+        "Embassy of the Republic of France in Vietnam",
+        "Embassy of the Republic of France",
+        "French Embassy",
+        "Embassy of France",
+        "Đại sứ quán Pháp"
+      ]
+    },
+    {
+      "canonical": "DPLPI",
+      "name": "Đại sứ quán Cộng hòa Phi-líp-pin tại Việt Nam",
+      "name_en": "Embassy of the Republic of the Philippines in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Phi-líp-pin tại Việt Nam",
+        "Embassy of the Republic of the Philippines in Vietnam",
+        "Embassy of the Republic of the Philippines"
+      ]
+    },
+    {
+      "canonical": "DRMN",
+      "name": "Đại sứ quán Ru-ma-ni tại Việt Nam",
+      "name_en": "Embassy of Romania in Vietnam",
+      "aliases": [
+        "Đại sứ quán Ru-ma-ni tại Việt Nam",
+        "Embassy of Romania in Vietnam",
+        "Embassy of Romania"
+      ]
+    },
+    {
+      "canonical": "DSEC",
+      "name": "Đại sứ quán Cộng hòa Séc tại Việt Nam",
+      "name_en": "Embassy of Czech Republic in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Séc tại Việt Nam",
+        "Embassy of Czech Republic in Vietnam",
+        "Embassy of Czech Republic"
+      ]
+    },
+    {
+      "canonical": "DTLA",
+      "name": "Đại sứ quán Vương quốc Thái Lan tại Việt Nam",
+      "name_en": "Embassy of the Kingdom of Thailand in Vietnam",
+      "aliases": [
+        "Đại sứ quán Vương quốc Thái Lan tại Việt Nam",
+        "Embassy of the Kingdom of Thailand in Vietnam",
+        "Embassy of the Kingdom of Thailand"
+      ]
+    },
+    {
+      "canonical": "DTNK",
+      "name": "Đại sứ quán Cộng hòa Thổ Nhĩ Kỳ tại Việt Nam",
+      "name_en": "Embassy of the Republic of Turkey in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Thổ Nhĩ Kỳ tại Việt Nam",
+        "Embassy of the Republic of Turkey in Vietnam",
+        "Embassy of the Republic of Turkey"
+      ]
+    },
+    {
+      "canonical": "DTDI",
+      "name": "Đại sứ quán Thụy Điển tại Việt Nam",
+      "name_en": "Embassy of Sweden in Vietnam",
+      "aliases": [
+        "Đại sứ quán Thụy Điển tại Việt Nam",
+        "Embassy of Sweden in Vietnam",
+        "Embassy of Sweden"
+      ]
+    },
+    {
+      "canonical": "DTSY",
+      "name": "Đại sứ quán Liên bang Thụy Sỹ tại Việt Nam",
+      "name_en": "Embassy of the Confederation of Switzerland in Vietnam",
+      "aliases": [
+        "Đại sứ quán Liên bang Thụy Sỹ tại Việt Nam",
+        "Embassy of the Confederation of Switzerland in Vietnam",
+        "Embassy of the Confederation of Switzerland"
+      ]
+    },
+    {
+      "canonical": "DTM",
+      "name": "Đại sứ quán Cộng hòa dân chủ Ti-mo Lex-te tại Việt Nam",
+      "name_en": "Embassy of the Democratic Republic of Timor-Leste in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa dân chủ Ti-mo Lex-te tại Việt Nam",
+        "Embassy of the Democratic Republic of Timor-Leste in Vietnam",
+        "Embassy of the Democratic Republic of Timor-Leste"
+      ]
+    },
+    {
+      "canonical": "DTBN",
+      "name": "Đại sứ quán Vương quốc Tây Ban Nha Việt Nam",
+      "name_en": "Embassy of the Kingdom of Spain in Vietnam",
+      "aliases": [
+        "Đại sứ quán Vương quốc Tây Ban Nha Việt Nam",
+        "Embassy of the Kingdom of Spain in Vietnam",
+        "Embassy of the Kingdom of Spain"
+      ]
+    },
+    {
+      "canonical": "DTTI",
+      "name": "Đại sứ quán Cộng hòa Dân chủ Nhân dân Triều Tiên tại Việt Nam",
+      "name_en": "Embassy of the Democratic People's Republic of Korea in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Dân chủ Nhân dân Triều Tiên tại Việt Nam",
+        "Embassy of the Democratic People's Republic of Korea in Vietnam",
+        "Embassy of the Democratic People's Republic of Korea",
+        "Embassy of North Korea",
+        "Đại sứ quán Triều Tiên"
+      ]
+    },
+    {
+      "canonical": "DTQU",
+      "name": "Đại sứ quán Cộng hòa Nhân dân Trung Hoa tại Việt Nam",
+      "name_en": "Embassy of the People's Republic of China in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Nhân dân Trung Hoa tại Việt Nam",
+        "Embassy of the People's Republic of China in Vietnam",
+        "Embassy of the People's Republic of China",
+        "Embassy of China",
+        "Chinese Embassy",
+        "Đại sứ quán Trung Quốc"
+      ]
+    },
+    {
+      "canonical": "DUCR",
+      "name": "Đại sứ quán U-crai-na tại Việt Nam",
+      "name_en": "Embassy of Ukraine in Vietnam",
+      "aliases": [
+        "Đại sứ quán U-crai-na tại Việt Nam",
+        "Embassy of Ukraine in Vietnam",
+        "Embassy of Ukraine"
+      ]
+    },
+    {
+      "canonical": "DUR",
+      "name": "Đại sứ quán Cộng hòa Đông U-ru-goay tại Việt Nam",
+      "name_en": "Embassy of the Oriental Republic of Uruguay in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Đông U-ru-goay tại Việt Nam",
+        "Embassy of the Oriental Republic of Uruguay in Vietnam",
+        "Embassy of the Oriental Republic of Uruguay"
+      ]
+    },
+    {
+      "canonical": "DVNA",
+      "name": "Đại sứ quán Cộng hòa Bô-li-va-ri-a-na Vê-nê-du-ê-la tại Việt Nam",
+      "name_en": "Embassy of the Bolivarian Republic of Venezuela in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Bô-li-va-ri-a-na Vê-nê-du-ê-la tại Việt Nam",
+        "Embassy of the Bolivarian Republic of Venezuela in Vietnam",
+        "Embassy of the Bolivarian Republic of Venezuela"
+      ]
+    },
+    {
+      "canonical": "DXG",
+      "name": "Đại sứ quán Cộng hòa Xinh-ga-po tại Việt Nam",
+      "name_en": "Embassy of the Republic of Singapore in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Xinh-ga-po tại Việt Nam",
+        "Embassy of the Republic of Singapore in Vietnam",
+        "Embassy of the Republic of Singapore"
+      ]
+    },
+    {
+      "canonical": "DXLV",
+      "name": "Đại sứ quán Cộng hòa Xlô-va-ki-a tại Việt Nam",
+      "name_en": "Embassy of the Slovak Republic in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Xlô-va-ki-a tại Việt Nam",
+        "Embassy of the Slovak Republic in Vietnam",
+        "Embassy of the Slovak Republic"
+      ]
+    },
+    {
+      "canonical": "DXRL",
+      "name": "Đại sứ quán Cộng hòa XHCN Dân chủ Xri-lan-ca tại Việt Nam",
+      "name_en": "Embassy of the Democratic Socialist Republic of Sri Lanka in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa XHCN Dân chủ Xri-lan-ca tại Việt Nam",
+        "Embassy of the Democratic Socialist Republic of Sri Lanka in Vietnam",
+        "Embassy of the Democratic Socialist Republic of Sri Lanka"
+      ]
+    },
+    {
+      "canonical": "DXD",
+      "name": "Đại sứ quán Cộng hoà Xu-đăng tại Việt Nam",
+      "name_en": "Embassy of the Republic of Sudan in Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hoà Xu-đăng tại Việt Nam",
+        "Embassy of the Republic of Sudan in Vietnam",
+        "Embassy of the Republic of Sudan"
+      ]
+    },
+    {
+      "canonical": "PCA",
+      "name": "Phái đoàn Liên minh Châu Âu",
+      "name_en": "Delegation of the European Union",
+      "aliases": [
+        "Phái đoàn Liên minh Châu Âu",
+        "Delegation of the European Union"
+      ]
+    },
+    {
+      "canonical": "KAC",
+      "name": "Đại sứ quán Ác-mê-ni-a tại trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Armenia of in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Ác-mê-ni-a tại trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Armenia of in China concurrent to Vietnam",
+        "Embassy of the Republic of Armenia of in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KAD",
+      "name": "Đại sứ quán A-déc-bai-dan tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Azerbaijan to Vietnam",
+      "aliases": [
+        "Đại sứ quán A-déc-bai-dan tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Azerbaijan to Vietnam",
+        "Embassy of the Republic of Azerbaijan"
+      ]
+    },
+    {
+      "canonical": "KAX",
+      "name": "Đại sứ quán Ai-xơ-len tại Bắc Kinh kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Iceland in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Ai-xơ-len tại Bắc Kinh kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Iceland in China concurrent to Vietnam",
+        "Embassy of the Republic of Iceland in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KAB",
+      "name": "Đại sứ quán An-ba-ni tại Malaixia kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of Anbalia in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán An-ba-ni tại Malaixia kiêm nhiệm Việt Nam",
+        "Embassy of Anbalia in China concurrent to Vietnam",
+        "Embassy of Anbalia in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KAG",
+      "name": "Đại sứ quán Áp-ga-ni-xtan tại Bắc Kinh kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of Afgahanishtan of in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Áp-ga-ni-xtan tại Bắc Kinh kiêm nhiệm Việt Nam",
+        "Embassy of Afgahanishtan of in China concurrent to Vietnam",
+        "Embassy of Afgahanishtan of in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KAR",
+      "name": "Đại sứ quán Vương quốc A-rập Xi-ri tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Syrian Arab Republic in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Vương quốc A-rập Xi-ri tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Syrian Arab Republic in China concurrent to Vietnam",
+        "Embassy of the Syrian Arab Republic in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KBRA",
+      "name": "Đại sứ quán Ba-ranh tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Kingdom of Bahrain in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Ba-ranh tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Kingdom of Bahrain in China concurrent to Vietnam",
+        "Embassy of the Kingdom of Bahrain in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KBN",
+      "name": "Đại sứ quán Bê-nanh tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Benin in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Bê-nanh tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Benin in China concurrent to Vietnam",
+        "Embassy of the Republic of Benin in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KBD",
+      "name": "Đại sứ quán Bồ Đào Nha tại Bangkok kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Portugal in Thailand  concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Bồ Đào Nha tại Bangkok kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Portugal in Thailand  concurrent to Vietnam",
+        "Embassy of the Republic of Portugal in Thailand  concurrent"
+      ]
+    },
+    {
+      "canonical": "KBL",
+      "name": "Đại sứ quán Nhà nước đa dân tộc Bô-li-vi-a tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Plurinational State of Bolivia in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Nhà nước đa dân tộc Bô-li-vi-a tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Plurinational State of Bolivia in China concurrent to Vietnam",
+        "Embassy of the Plurinational State of Bolivia in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KBK",
+      "name": "Đại sứ quán Buốc-ki-na Pha-xô tại Ấn Độ kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of Burkania in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Buốc-ki-na Pha-xô tại Ấn Độ kiêm nhiệm Việt Nam",
+        "Embassy of Burkania in China concurrent to Vietnam",
+        "Embassy of Burkania in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KBR",
+      "name": "Đại sứ quán Bu-run-đi tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic Burundi of in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Bu-run-đi tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic Burundi of in China concurrent to Vietnam",
+        "Embassy of the Republic Burundi of in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KCDX",
+      "name": "Đại sứ quán Cộng hòa Ca-dắc-xtan tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of th Kazakhstan in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Ca-dắc-xtan tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of th Kazakhstan in China concurrent to Vietnam",
+        "Embassy of the Republic of th Kazakhstan in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KCL",
+      "name": "Đại sứ quán Cô-lôm-bi-a tại Ma-lai-xi-a kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Colombia in Malaysia concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Cô-lôm-bi-a tại Ma-lai-xi-a kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Colombia in Malaysia concurrent to Vietnam",
+        "Embassy of the Republic of Colombia in Malaysia concurrent"
+      ]
+    },
+    {
+      "canonical": "KCG1",
+      "name": "Đại sứ quán Cộng hòa Công-gô tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of the Congo in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Công-gô tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of the Congo in China concurrent to Vietnam",
+        "Embassy of the Republic of the Congo in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KCG2",
+      "name": "Đại sứ quán Cộng hòa Dân chủ Công-gô tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Democratic Republic of Congo in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Dân chủ Công-gô tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Democratic Republic of Congo in China concurrent to Vietnam",
+        "Embassy of the Democratic Republic of Congo in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KCDV",
+      "name": "Đại sứ quán Cốt-đi-voa tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of the Cote D'Ivaire in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Cốt-đi-voa tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of the Cote D'Ivaire in China concurrent to Vietnam",
+        "Embassy of the Republic of the Cote D'Ivaire in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KCR",
+      "name": "Đại sứ quán của Crô-a-ti-a tại Malaixia kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Croatia in Malaysia concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán của Crô-a-ti-a tại Malaixia kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Croatia in Malaysia concurrent to Vietnam",
+        "Embassy of the Republic of Croatia in Malaysia concurrent"
+      ]
+    },
+    {
+      "canonical": "KDB",
+      "name": "Đại sứ quán Dăm-bi-a tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Zambia in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Dăm-bi-a tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Zambia in China concurrent to Vietnam",
+        "Embassy of the Republic of Zambia in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KDBB",
+      "name": "Đại sứ quán Dim-ba-bu-ê tại Ma-lai-xi-a kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Zimbabwe in Malaysia concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Dim-ba-bu-ê tại Ma-lai-xi-a kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Zimbabwe in Malaysia concurrent to Vietnam",
+        "Embassy of the Republic of Zimbabwe in Malaysia concurrent"
+      ]
+    },
+    {
+      "canonical": "KDM",
+      "name": "Đại sứ quán Đô-mi-ni-ca-na tại Ấn Độ kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Dominican Republic in India concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Đô-mi-ni-ca-na tại Ấn Độ kiêm nhiệm Việt Nam",
+        "Embassy of the Dominican Republic in India concurrent to Vietnam",
+        "Embassy of the Dominican Republic in India concurrent"
+      ]
+    },
+    {
+      "canonical": "KEC",
+      "name": "Đại sứ quán Ê-cu-a-đo tại Ma-lai-xi-a kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Ecuador in Malaysia concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Ê-cu-a-đo tại Ma-lai-xi-a kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Ecuador in Malaysia concurrent to Vietnam",
+        "Embassy of the Republic of Ecuador in Malaysia concurrent"
+      ]
+    },
+    {
+      "canonical": "KEXV",
+      "name": "Đại sư quán En Xan-va-đo tại Ấn Độ kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Federal Democratic Republic of Ethiapia in India concurrent to Vietnam",
+      "aliases": [
+        "Đại sư quán En Xan-va-đo tại Ấn Độ kiêm nhiệm Việt Nam",
+        "Embassy of the Federal Democratic Republic of Ethiapia in India concurrent to Vietnam",
+        "Embassy of the Federal Democratic Republic of Ethiapia in India concurrent"
+      ]
+    },
+    {
+      "canonical": "KER",
+      "name": "Đạin sứ quán Nhà nước Ê-ri-tơ-rê-a tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the State of Eritrea in China concurrent to Vietnam",
+      "aliases": [
+        "Đạin sứ quán Nhà nước Ê-ri-tơ-rê-a tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the State of Eritrea in China concurrent to Vietnam",
+        "Embassy of the State of Eritrea in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KET",
+      "name": "Đại sứ quán Ê-ti-ô-pi-a tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Federal Democratic Republic of Ethiopia in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Ê-ti-ô-pi-a tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Federal Democratic Republic of Ethiopia in China concurrent to Vietnam",
+        "Embassy of the Federal Democratic Republic of Ethiopia in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KEXT",
+      "name": "Đại sứ quán E-xtô-ni-a tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Estonia in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán E-xtô-ni-a tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Estonia in China concurrent to Vietnam",
+        "Embassy of the Republic of Estonia in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KGB",
+      "name": "Đại sứ quán Cộng hòa Ga-bông tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Gabon in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Ga-bông tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Gabon in China concurrent to Vietnam",
+        "Embassy of the Republic of Gabon in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KGNA",
+      "name": "Đạin sứ quán Cộng hòa Ga-na tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Ghana in China concurrent to Vietnam",
+      "aliases": [
+        "Đạin sứ quán Cộng hòa Ga-na tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Ghana in China concurrent to Vietnam",
+        "Embassy of the Republic of Ghana in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KGNE",
+      "name": "Đạin sứ quán Cộng hòa Ghi-nê tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Guinea in China concurrent to Vietnam",
+      "aliases": [
+        "Đạin sứ quán Cộng hòa Ghi-nê tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Guinea in China concurrent to Vietnam",
+        "Embassy of the Republic of Guinea in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KXD",
+      "name": "Đạin sứ quán Cộng hòa Ghi-nê Xích Đạo tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Equatorial Guinea in China concurrent to Vietnam",
+      "aliases": [
+        "Đạin sứ quán Cộng hòa Ghi-nê Xích Đạo tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Equatorial Guinea in China concurrent to Vietnam",
+        "Embassy of the Republic of Equatorial Guinea in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KGM",
+      "name": "Đại sứ quán Gia-mai-ca tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of Jamaica in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Gia-mai-ca tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of Jamaica in China concurrent to Vietnam",
+        "Embassy of Jamaica in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KGDN",
+      "name": "Đại sứ quán Gioóc-đa-ni tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Hashemite Kingdom of Jordan in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Gioóc-đa-ni tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Hashemite Kingdom of Jordan in China concurrent to Vietnam",
+        "Embassy of the Hashemite Kingdom of Jordan in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KGDA",
+      "name": "Đại sứ quán Gru-di-a tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of Georgia in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Gru-di-a tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of Georgia in China concurrent to Vietnam",
+        "Embassy of Georgia in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KKN",
+      "name": "Đại sứ quán Kê-ni-a tại Thái Lan kiêm nhiệm Việt nam",
+      "name_en": "Embassy of the Republic of Kenya in Thailand concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Kê-ni-a tại Thái Lan kiêm nhiệm Việt nam",
+        "Embassy of the Republic of Kenya in Thailand concurrent to Vietnam",
+        "Embassy of the Republic of Kenya in Thailand concurrent"
+      ]
+    },
+    {
+      "canonical": "KLVA",
+      "name": "Đại sứ quán Cộng hòa Lát-vi-a tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Latvia in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Lát-vi-a tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Latvia in China concurrent to Vietnam",
+        "Embassy of the Republic of Latvia in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KLX",
+      "name": "Đại sứ quán Lê-xô-thô tại Ấn Độ kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Kingdom of Lesotho in India concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Lê-xô-thô tại Ấn Độ kiêm nhiệm Việt Nam",
+        "Embassy of the Kingdom of Lesotho in India concurrent to Vietnam",
+        "Embassy of the Kingdom of Lesotho in India concurrent"
+      ]
+    },
+    {
+      "canonical": "KLV",
+      "name": "Đại sứ quán Lít-va tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Lithuania in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Lít-va tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Lithuania in China concurrent to Vietnam",
+        "Embassy of the Republic of Lithuania in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KMD",
+      "name": "Đại sứ quán Cộng hòa Ma-đa-ga-xca tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Madagascar in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Ma-đa-ga-xca tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Madagascar in China concurrent to Vietnam",
+        "Embassy of the Republic of Madagascar in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KMC",
+      "name": "Đại sứ quán Liên bang Mai-crô-nê-xi-a tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Micronesia in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Liên bang Mai-crô-nê-xi-a tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Micronesia in China concurrent to Vietnam",
+        "Embassy of the Republic of Micronesia in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KML",
+      "name": "Đại sứ quán Cộng hòa Ma-li tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Mali in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Ma-li tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Mali in China concurrent to Vietnam",
+        "Embassy of the Republic of Mali in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KMDD",
+      "name": "Đại sứ quán Man-đi-vơ tại Ấn Độ kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Maldives in Indea concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Man-đi-vơ tại Ấn Độ kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Maldives in Indea concurrent to Vietnam",
+        "Embassy of the Republic of Maldives in Indea concurrent"
+      ]
+    },
+    {
+      "canonical": "KMX",
+      "name": "Đại sứ quán Ma-xê-đô-ni-a tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Macedonia in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Ma-xê-đô-ni-a tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Macedonia in China concurrent to Vietnam",
+        "Embassy of the Republic of Macedonia in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KMDV",
+      "name": "Đại sứ quán Cộng hòa Môn-đô-va tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Moldova in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Môn-đô-va tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Moldova in China concurrent to Vietnam",
+        "Embassy of the Republic of Moldova in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KNM",
+      "name": "Đại sứ quán Cộng hòa Nam-mi-bia tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Namibia in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Nam-mi-bia tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Namibia in China concurrent to Vietnam",
+        "Embassy of the Republic of Namibia in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KNP",
+      "name": "Đại sứ quán Vương quốc Nê-pan tại Hàn Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Kingdom of Nepal in Korea concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Vương quốc Nê-pan tại Hàn Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Kingdom of Nepal in Korea concurrent to Vietnam",
+        "Embassy of the Kingdom of Nepal in Korea concurrent"
+      ]
+    },
+    {
+      "canonical": "KPL",
+      "name": "Đại sứ quán Pa-lau tại Phi-líp-pin kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Palau in Philippines concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Pa-lau tại Phi-líp-pin kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Palau in Philippines concurrent to Vietnam",
+        "Embassy of the Republic of Palau in Philippines concurrent"
+      ]
+    },
+    {
+      "canonical": "KPP",
+      "name": "Đại sứ quán Nhà nước Pa-pua Niu Ghi-nê tại In-đô-nê-xi-a kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Independent State of Paupua New Guinea in Indonesia concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Nhà nước Pa-pua Niu Ghi-nê tại In-đô-nê-xi-a kiêm nhiệm Việt Nam",
+        "Embassy of the Independent State of Paupua New Guinea in Indonesia concurrent to Vietnam",
+        "Embassy of the Independent State of Paupua New Guinea in Indonesia concurrent"
+      ]
+    },
+    {
+      "canonical": "KPR",
+      "name": "Đại sứ quán Pa-ra-guay tại Nhật Bản kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Paraguay in Japan concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Pa-ra-guay tại Nhật Bản kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Paraguay in Japan concurrent to Vietnam",
+        "Embassy of the Republic of Paraguay in Japan concurrent"
+      ]
+    },
+    {
+      "canonical": "KPRU",
+      "name": "Đại sứ quán Pê-ru tại BangKok kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Peru in Thailand concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Pê-ru tại BangKok kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Peru in Thailand concurrent to Vietnam",
+        "Embassy of the Republic of Peru in Thailand concurrent"
+      ]
+    },
+    {
+      "canonical": "KPG",
+      "name": "Đại sứ quán Cộng hòa Phi-gi tại Ma-lai-xi-a kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of the Fiji Islands in Malaysia concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Phi-gi tại Ma-lai-xi-a kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of the Fiji Islands in Malaysia concurrent to Vietnam",
+        "Embassy of the Republic of the Fiji Islands in Malaysia concurrent"
+      ]
+    },
+    {
+      "canonical": "KRA",
+      "name": "Đại sứ quán Ru-an-đa tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Rwanda in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Ru-an-đa tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Rwanda in China concurrent to Vietnam",
+        "Embassy of the Republic of Rwanda in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KSE",
+      "name": "Đại sứ quán Cộng hào Si-ê-ra Lê-ôn tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Sierra Leone in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hào Si-ê-ra Lê-ôn tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Sierra Leone in China concurrent to Vietnam",
+        "Embassy of the Republic of Sierra Leone in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KXN",
+      "name": "Đại sứ quán Cộng hào Xê-nê-gan tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Senegal Leone in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hào Xê-nê-gan tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Senegal Leone in China concurrent to Vietnam",
+        "Embassy of the Republic of Senegal Leone in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KSI",
+      "name": "Đại sứ quán Síp tại Ấn Độ kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Cyprus in India concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Síp tại Ấn Độ kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Cyprus in India concurrent to Vietnam",
+        "Embassy of the Republic of Cyprus in India concurrent"
+      ]
+    },
+    {
+      "canonical": "KTD",
+      "name": "Đại sứ quán Cộng hòa Thống nhất Tan-da-ni-a tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the United Republic of Tanzania in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Thống nhất Tan-da-ni-a tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the United Republic of Tanzania in China concurrent to Vietnam",
+        "Embassy of the United Republic of Tanzania in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KTG",
+      "name": "Đại sứ quán Cộng hòa Tô-gô tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Togo in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Tô-gô tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Togo in China concurrent to Vietnam",
+        "Embassy of the Republic of Togo in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KTN",
+      "name": "Đại sứ quán Cộng hòa Tuy-ni-di tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Tunisia in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Tuy-ni-di tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Tunisia in China concurrent to Vietnam",
+        "Embassy of the Republic of Tunisia in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KUD",
+      "name": "Đại sứ quán Cộng hòa U-dơ-bê-ki-xtan tại In-đô-nê-xi-a kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Uzbekistan in Indonesia concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa U-dơ-bê-ki-xtan tại In-đô-nê-xi-a kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Uzbekistan in Indonesia concurrent to Vietnam",
+        "Embassy of the Republic of Uzbekistan in Indonesia concurrent"
+      ]
+    },
+    {
+      "canonical": "KUG",
+      "name": "Đại sứ quán U-gan-đa tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Uganda in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán U-gan-đa tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Uganda in China concurrent to Vietnam",
+        "Embassy of the Republic of Uganda in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KXS",
+      "name": "Đại sứ quán Cộng hòa Xây-sen tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Seychelles in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Xây-sen tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Seychelles in China concurrent to Vietnam",
+        "Embassy of the Republic of Seychelles in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KXB",
+      "name": "Đại sứ quán Cộng hòa Xéc-bi-a tại In-đô-nê-xi-a kiêm nhiệm Viêt Nam",
+      "name_en": "Embassy of the Republic of Serbia in Indonesia concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Xéc-bi-a tại In-đô-nê-xi-a kiêm nhiệm Viêt Nam",
+        "Embassy of the Republic of Serbia in Indonesia concurrent to Vietnam",
+        "Embassy of the Republic of Serbia in Indonesia concurrent"
+      ]
+    },
+    {
+      "canonical": "KXV",
+      "name": "Đại sứ quán Cộng hòa Xlô-ven-ni-a tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Slovenia in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Xlô-ven-ni-a tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Slovenia in China concurrent to Vietnam",
+        "Embassy of the Republic of Slovenia in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KXM",
+      "name": "Đại sứ quán Cộng hòa Liên bang Xô-ma-li tại Trung Quốc kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Federal Republic of Somalia in China concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa Liên bang Xô-ma-li tại Trung Quốc kiêm nhiệm Việt Nam",
+        "Embassy of the Federal Republic of Somalia in China concurrent to Vietnam",
+        "Embassy of the Federal Republic of Somalia in China concurrent"
+      ]
+    },
+    {
+      "canonical": "KYE",
+      "name": "Đại sứ quán Y-ê-men tại Ma-lai-xi-a kiêm nhiệm Việt Nam",
+      "name_en": "Embassy of the Republic of Yeman in Malaysia concurrent to Vietnam",
+      "aliases": [
+        "Đại sứ quán Y-ê-men tại Ma-lai-xi-a kiêm nhiệm Việt Nam",
+        "Embassy of the Republic of Yeman in Malaysia concurrent to Vietnam",
+        "Embassy of the Republic of Yeman in Malaysia concurrent"
+      ]
+    },
+    {
+      "canonical": "TAB",
+      "name": "Tổng Lãnh sự quán Liên hiệp Vương quốc Anh và Bắc Aile tại TP. Hồ Chí Minh",
+      "name_en": "Consulate General of the United Kingdom of Great Britain anh Northen Ireland",
+      "aliases": [
+        "Tổng Lãnh sự quán Liên hiệp Vương quốc Anh và Bắc Aile tại TP. Hồ Chí Minh",
+        "Consulate General of the United Kingdom of Great Britain anh Northen Ireland"
+      ]
+    },
+    {
+      "canonical": "TAD",
+      "name": "Tổng lãnh sự quán Cộng hòa Ấn Độ tại TP. Hồ Chí Minh",
+      "name_en": "Consulate General of the Republic of India",
+      "aliases": [
+        "Tổng lãnh sự quán Cộng hòa Ấn Độ tại TP. Hồ Chí Minh",
+        "Consulate General of the Republic of India"
+      ]
+    },
+    {
+      "canonical": "TCN",
+      "name": "Tổng lãnh sự quán Canada tại TP. Hồ Chí Minh",
+      "name_en": "Consulate General of Canada",
+      "aliases": [
+        "Tổng lãnh sự quán Canada tại TP. Hồ Chí Minh",
+        "Consulate General of Canada"
+      ]
+    },
+    {
+      "canonical": "TCP",
+      "name": "Tổng lãnh sự quán Vương quốc Campuchia tại TP. Hồ Chí Minh",
+      "name_en": "Consulate General of Combodia",
+      "aliases": [
+        "Tổng lãnh sự quán Vương quốc Campuchia tại TP. Hồ Chí Minh",
+        "Consulate General of Combodia"
+      ]
+    },
+    {
+      "canonical": "TCO",
+      "name": "Tổng Lãnh sự quán Cô-oét  tại TP. Hồ Chí Minh",
+      "name_en": "Consulate General of Kuwait",
+      "aliases": [
+        "Tổng Lãnh sự quán Cô-oét  tại TP. Hồ Chí Minh",
+        "Consulate General of Kuwait"
+      ]
+    },
+    {
+      "canonical": "TCB",
+      "name": "Tổng lãnh sự quán Cộng hòa Cu-ba tại TP. Hồ Chí Minh",
+      "name_en": "Consulate General of Cuba",
+      "aliases": [
+        "Tổng lãnh sự quán Cộng hòa Cu-ba tại TP. Hồ Chí Minh",
+        "Consulate General of Cuba"
+      ]
+    },
+    {
+      "canonical": "TD",
+      "name": "Tổng Lãnh Sự Quán Cộng Hòa Liên Bang Đức tại TP. Hồ Chí Minh",
+      "name_en": "Consulate General of the Federal Republic of Germany",
+      "aliases": [
+        "Tổng Lãnh Sự Quán Cộng Hòa Liên Bang Đức tại TP. Hồ Chí Minh",
+        "Consulate General of the Federal Republic of Germany"
+      ]
+    },
+    {
+      "canonical": "THL",
+      "name": "Tổng Lãnh sự quán Vương quốc Hà Lan tại TP. Hồ Chí Minh",
+      "name_en": "Consulate General of the Kingdom of the Netherlands",
+      "aliases": [
+        "Tổng Lãnh sự quán Vương quốc Hà Lan tại TP. Hồ Chí Minh",
+        "Consulate General of the Kingdom of the Netherlands"
+      ]
+    },
+    {
+      "canonical": "THQ",
+      "name": "Tổng lãnh sự quán Hàn Quốc tại TP. Hồ Chí Minh",
+      "name_en": "Consulate General of the Republic of Korea",
+      "aliases": [
+        "Tổng lãnh sự quán Hàn Quốc tại TP. Hồ Chí Minh",
+        "Consulate General of the Republic of Korea"
+      ]
+    },
+    {
+      "canonical": "THK",
+      "name": "Tổng lãnh sự quán Hoa Kỳ tại TP. Hồ Chí Minh",
+      "name_en": "Consulate General of the United State of America",
+      "aliases": [
+        "Tổng lãnh sự quán Hoa Kỳ tại TP. Hồ Chí Minh",
+        "Consulate General of the United State of America"
+      ]
+    },
+    {
+      "canonical": "TID",
+      "name": "Tổng lãnh sự quán Cộng hòa Indonesia tại TP. Hồ Chí Minh",
+      "name_en": "Consulate General of Indonesia",
+      "aliases": [
+        "Tổng lãnh sự quán Cộng hòa Indonesia tại TP. Hồ Chí Minh",
+        "Consulate General of Indonesia"
+      ]
+    },
+    {
+      "canonical": "TL",
+      "name": "Tổng lãnh sự quán Cộng hòa Dân chủ Nhân dân Lào tại TP. Hồ Chí Minh",
+      "name_en": "Consulate General of the Lao People's Democratic Republic",
+      "aliases": [
+        "Tổng lãnh sự quán Cộng hòa Dân chủ Nhân dân Lào tại TP. Hồ Chí Minh",
+        "Consulate General of the Lao People's Democratic Republic"
+      ]
+    },
+    {
+      "canonical": "TML",
+      "name": "Tổng lãnh sự quán Ma-Lai-xi-a tại TP. Hồ Chí Minh",
+      "name_en": "Consulate General of Malaysia",
+      "aliases": [
+        "Tổng lãnh sự quán Ma-Lai-xi-a tại TP. Hồ Chí Minh",
+        "Consulate General of Malaysia"
+      ]
+    },
+    {
+      "canonical": "TNGH",
+      "name": "Tổng lãnh sự quán Liên bang Nga tại TP. Hồ Chí Minh",
+      "name_en": "Consulate General of the Russian Federation",
+      "aliases": [
+        "Tổng lãnh sự quán Liên bang Nga tại TP. Hồ Chí Minh",
+        "Consulate General of the Russian Federation",
+        "Russian Consulate General in Ho Chi Minh City",
+        "Consulate General of Russia in HCMC",
+        "Tổng lãnh sự quán Nga tại TP Hồ Chí Minh"
+      ]
+    },
+    {
+      "canonical": "TNH",
+      "name": "Tổng lãnh sự quán Nhật Bản tại TP. Hồ Chí Minh",
+      "name_en": "Consulate General of Japan",
+      "aliases": [
+        "Tổng lãnh sự quán Nhật Bản tại TP. Hồ Chí Minh",
+        "Consulate General of Japan"
+      ]
+    },
+    {
+      "canonical": "TND",
+      "name": "Tổng lãnh sự quán Niu Di-lan tại TP. Hồ Chí Minh",
+      "name_en": "Consulate General of New Zealand",
+      "aliases": [
+        "Tổng lãnh sự quán Niu Di-lan tại TP. Hồ Chí Minh",
+        "Consulate General of New Zealand"
+      ]
+    },
+    {
+      "canonical": "TOT",
+      "name": "Tổng lãnh sự quán Ô-xto-rây-li-a tại TP. Hồ Chí Minh",
+      "name_en": "Consulate General of Australia",
+      "aliases": [
+        "Tổng lãnh sự quán Ô-xto-rây-li-a tại TP. Hồ Chí Minh",
+        "Consulate General of Australia"
+      ]
+    },
+    {
+      "canonical": "TPN",
+      "name": "Tổng lãnh sự quán Cộng hòa Pa-na-ma tại TP. Hồ Chí Minh",
+      "name_en": "Consulate General of Panama",
+      "aliases": [
+        "Tổng lãnh sự quán Cộng hòa Pa-na-ma tại TP. Hồ Chí Minh",
+        "Consulate General of Panama"
+      ]
+    },
+    {
+      "canonical": "TPH",
+      "name": "Tổng lãnh sự quán Cộng hòa Pháp tại TP. Hồ Chí Minh",
+      "name_en": "Consulate General of the Republic of France",
+      "aliases": [
+        "Tổng lãnh sự quán Cộng hòa Pháp tại TP. Hồ Chí Minh",
+        "Consulate General of the Republic of France"
+      ]
+    },
+    {
+      "canonical": "TTL",
+      "name": "Tổng lãnh sự quán Vương quốc Thái Lan tại TP. Hồ Chí Minh",
+      "name_en": "Consulate General of the Kingdom of Thailand",
+      "aliases": [
+        "Tổng lãnh sự quán Vương quốc Thái Lan tại TP. Hồ Chí Minh",
+        "Consulate General of the Kingdom of Thailand"
+      ]
+    },
+    {
+      "canonical": "TTH",
+      "name": "Tổng lãnh sự quán Cộng hòa Nhân dân Trung Hoa tại TP. Hồ Chí Minh",
+      "name_en": "Consulate General of the People's Republic of China",
+      "aliases": [
+        "Tổng lãnh sự quán Cộng hòa Nhân dân Trung Hoa tại TP. Hồ Chí Minh",
+        "Consulate General of the People's Republic of China"
+      ]
+    },
+    {
+      "canonical": "TXG",
+      "name": "Tổng lãnh sự quán Cộng hòa Xinh-ga-po tại TP. Hồ Chí Minh",
+      "name_en": "Consulate General of Singapore",
+      "aliases": [
+        "Tổng lãnh sự quán Cộng hòa Xinh-ga-po tại TP. Hồ Chí Minh",
+        "Consulate General of Singapore"
+      ]
+    },
+    {
+      "canonical": "TNGD",
+      "name": "Tổng lãnh sự quán Liên bang Nga tại Đà Nẵng",
+      "name_en": "Consulate General of the Russian Federation",
+      "aliases": [
+        "Tổng lãnh sự quán Liên bang Nga tại Đà Nẵng",
+        "Consulate General of the Russian Federation",
+        "Russian Consulate General in Da Nang",
+        "Consulate General of Russia in Da Nang",
+        "Tổng lãnh sự quán Nga tại Đà Nẵng"
+      ]
+    },
+    {
+      "canonical": "TLDN",
+      "name": "Tổng lãnh sự quán Cộng hòa Dân chủ Nhân dân Lào tại Đà Nẵng",
+      "name_en": "Consulate General of the Lao People's Democratic Republic in Da Nang",
+      "aliases": [
+        "Tổng lãnh sự quán Cộng hòa Dân chủ Nhân dân Lào tại Đà Nẵng",
+        "Consulate General of the Lao People's Democratic Republic in Da Nang"
+      ]
+    },
+    {
+      "canonical": "LAD",
+      "name": "Lãnh sự quán Cộng hòa Ai-xơ-len",
+      "name_en": "Consulate of the Republic of Iceland",
+      "aliases": [
+        "Lãnh sự quán Cộng hòa Ai-xơ-len",
+        "Consulate of the Republic of Iceland"
+      ]
+    },
+    {
+      "canonical": "LAO",
+      "name": "Lãnh sự quán Cộng hòa Áo",
+      "name_en": "Consulate of the Republic of Austria",
+      "aliases": [
+        "Lãnh sự quán Cộng hòa Áo",
+        "Consulate of the Republic of Austria"
+      ]
+    },
+    {
+      "canonical": "LBD",
+      "name": "Lãnh sự quán Cộng hòa Bồ Đào Nha",
+      "name_en": "Consulate of the Republic of Portugal",
+      "aliases": [
+        "Lãnh sự quán Cộng hòa Bồ Đào Nha",
+        "Consulate of the Republic of Portugal"
+      ]
+    },
+    {
+      "canonical": "LBI",
+      "name": "Lãnh sự quán Vương quốc Bỉ",
+      "name_en": "Consulate of the Kingdom of Belgium",
+      "aliases": [
+        "Lãnh sự quán Vương quốc Bỉ",
+        "Consulate of the Kingdom of Belgium"
+      ]
+    },
+    {
+      "canonical": "LCL",
+      "name": "Lãnh sự quán Cộng hòa Chi Lê",
+      "name_en": "Consulate of the Republic of Chile",
+      "aliases": [
+        "Lãnh sự quán Cộng hòa Chi Lê",
+        "Consulate of the Republic of Chile"
+      ]
+    },
+    {
+      "canonical": "LHG",
+      "name": "Lãnh sự quán Hung-ga-ri",
+      "name_en": "Consulate of Hungary",
+      "aliases": [
+        "Lãnh sự quán Hung-ga-ri",
+        "Consulate of Hungary"
+      ]
+    },
+    {
+      "canonical": "LHY",
+      "name": "Lãnh sự quán Cộng hòa Hy Lạp",
+      "name_en": "Consulate of Hellenic Republic",
+      "aliases": [
+        "Lãnh sự quán Cộng hòa Hy Lạp",
+        "Consulate of Hellenic Republic"
+      ]
+    },
+    {
+      "canonical": "LIT",
+      "name": "Lãnh sự quán Cộng hòa I-ta-li-a",
+      "name_en": "Consulate of the Republic of Ialia",
+      "aliases": [
+        "Lãnh sự quán Cộng hòa I-ta-li-a",
+        "Consulate of the Republic of Ialia"
+      ]
+    },
+    {
+      "canonical": "LLV",
+      "name": "Lãnh sự quán Cộng hòa Lát-vi-a",
+      "name_en": "Consulate of the Republic of Latvia",
+      "aliases": [
+        "Lãnh sự quán Cộng hòa Lát-vi-a",
+        "Consulate of the Republic of Latvia"
+      ]
+    },
+    {
+      "canonical": "LMT",
+      "name": "Lãnh sự quán Cộng hòa Man-ta",
+      "name_en": "Consulate of the Republic of Malta",
+      "aliases": [
+        "Lãnh sự quán Cộng hòa Man-ta",
+        "Consulate of the Republic of Malta"
+      ]
+    },
+    {
+      "canonical": "LMH",
+      "name": "Lãnh sự quán Liên bang Mê-hi-cô",
+      "name_en": "Consulate of the United Mexican States",
+      "aliases": [
+        "Lãnh sự quán Liên bang Mê-hi-cô",
+        "Consulate of the United Mexican States"
+      ]
+    },
+    {
+      "canonical": "LMA",
+      "name": "Lãnh sự quán Cộng hòa Liên bang Mi-an-ma",
+      "name_en": "Consulate of the Republic of the Union of Myanmar",
+      "aliases": [
+        "Lãnh sự quán Cộng hòa Liên bang Mi-an-ma",
+        "Consulate of the Republic of the Union of Myanmar"
+      ]
+    },
+    {
+      "canonical": "LMN",
+      "name": "Lãnh sự quán Công quốc Mô-na-cô",
+      "name_en": "Consulate Prircipality of Monaco",
+      "aliases": [
+        "Lãnh sự quán Công quốc Mô-na-cô",
+        "Consulate Prircipality of Monaco"
+      ]
+    },
+    {
+      "canonical": "LMC",
+      "name": "Lãnh sự quán Mông Cổ",
+      "name_en": "Consulate of Mongolia",
+      "aliases": [
+        "Lãnh sự quán Mông Cổ",
+        "Consulate of Mongolia"
+      ]
+    },
+    {
+      "canonical": "LNU",
+      "name": "Lãnh sự quán Vương quốc Na Uy",
+      "name_en": "Consulate of the Kingdom of Norway",
+      "aliases": [
+        "Lãnh sự quán Vương quốc Na Uy",
+        "Consulate of the Kingdom of Norway"
+      ]
+    },
+    {
+      "canonical": "LNP",
+      "name": "Lãnh sự quán Cộng hòa Nam Phi",
+      "name_en": "Consulate of the Republic of South Africa",
+      "aliases": [
+        "Lãnh sự quán Cộng hòa Nam Phi",
+        "Consulate of the Republic of South Africa"
+      ]
+    },
+    {
+      "canonical": "LPAL",
+      "name": "Lãnh sự quán Cộng hòa Pa-lau",
+      "name_en": "Consulate of the Republic of Palau",
+      "aliases": [
+        "Lãnh sự quán Cộng hòa Pa-lau",
+        "Consulate of the Republic of Palau"
+      ]
+    },
+    {
+      "canonical": "LPL",
+      "name": "Lãnh sự quán Cộng hòa Phần Lan",
+      "name_en": "Consulate of the Republic of Finland",
+      "aliases": [
+        "Lãnh sự quán Cộng hòa Phần Lan",
+        "Consulate of the Republic of Finland"
+      ]
+    },
+    {
+      "canonical": "LPR",
+      "name": "Lãnh sự quán Cộng hòa Pê-ru",
+      "name_en": "Consulate of the Republic of Peru",
+      "aliases": [
+        "Lãnh sự quán Cộng hòa Pê-ru",
+        "Consulate of the Republic of Peru"
+      ]
+    },
+    {
+      "canonical": "LPLP",
+      "name": "Lãnh sự quán Cộng hòa Phi-líp-pin",
+      "name_en": "Consulate of the Republic of Philippines",
+      "aliases": [
+        "Lãnh sự quán Cộng hòa Phi-líp-pin",
+        "Consulate of the Republic of Philippines"
+      ]
+    },
+    {
+      "canonical": "LRM",
+      "name": "Lãnh sự quán Ru-ma-ni",
+      "name_en": "Consulate of Romania",
+      "aliases": [
+        "Lãnh sự quán Ru-ma-ni",
+        "Consulate of Romania"
+      ]
+    },
+    {
+      "canonical": "LSM",
+      "name": "Lãnh sự quán Cộng hòa San Ma-ri-nô",
+      "name_en": "Consulate of the Republic of San Marino",
+      "aliases": [
+        "Lãnh sự quán Cộng hòa San Ma-ri-nô",
+        "Consulate of the Republic of San Marino"
+      ]
+    },
+    {
+      "canonical": "LSE",
+      "name": "Lãnh sự quán Cộng hòa Séc",
+      "name_en": "Consulate of Czech Republic",
+      "aliases": [
+        "Lãnh sự quán Cộng hòa Séc",
+        "Consulate of Czech Republic"
+      ]
+    },
+    {
+      "canonical": "LTD",
+      "name": "Lãnh sự quán Thụy Điển",
+      "name_en": "Consulate of Sweden",
+      "aliases": [
+        "Lãnh sự quán Thụy Điển",
+        "Consulate of Sweden"
+      ]
+    },
+    {
+      "canonical": "LTS",
+      "name": "Lãnh sự quán Liên bang Thụy Sỹ",
+      "name_en": "Consulate of the Confederation of Switzerland",
+      "aliases": [
+        "Lãnh sự quán Liên bang Thụy Sỹ",
+        "Consulate of the Confederation of Switzerland"
+      ]
+    },
+    {
+      "canonical": "LUC",
+      "name": "Lãnh sự quán U-crai-na",
+      "name_en": "Consulate of Ukraine",
+      "aliases": [
+        "Lãnh sự quán U-crai-na",
+        "Consulate of Ukraine"
+      ]
+    },
+    {
+      "canonical": "LUD",
+      "name": "Lãnh sự quán Cộng hòa U-dơ-bê-ki-xtan",
+      "name_en": "Consulate of the Republic of Uzbekistan",
+      "aliases": [
+        "Lãnh sự quán Cộng hòa U-dơ-bê-ki-xtan",
+        "Consulate of the Republic of Uzbekistan"
+      ]
+    },
+    {
+      "canonical": "LXV",
+      "name": "Lãnh sự quán Cộng hòa Xlô-va-ki-a",
+      "name_en": "Consulate of the Slovak Republic",
+      "aliases": [
+        "Lãnh sự quán Cộng hòa Xlô-va-ki-a",
+        "Consulate of the Slovak Republic"
+      ]
+    },
+    {
+      "canonical": "LXD",
+      "name": "Lãnh sự quán Cộng hòa Xu-Đăng",
+      "name_en": "Consulate of the Republic of Sudan",
+      "aliases": [
+        "Lãnh sự quán Cộng hòa Xu-Đăng",
+        "Consulate of the Republic of Sudan"
+      ]
+    },
+    {
+      "canonical": "UNDP",
+      "name": "Chương trình của Liên hợp quốc về Phát triển",
+      "name_en": "United Nations Development Programme (UNDP)",
+      "aliases": [
+        "Chương trình của Liên hợp quốc về Phát triển",
+        "United Nations Development Programme (UNDP)"
+      ]
+    },
+    {
+      "canonical": "UNICEF",
+      "name": "Quỹ nhi đồng Liên hợp quốc",
+      "name_en": "United Nations Children's Fund (UNICEF)",
+      "aliases": [
+        "Quỹ nhi đồng Liên hợp quốc",
+        "United Nations Children's Fund (UNICEF)"
+      ]
+    },
+    {
+      "canonical": "UNFPA",
+      "name": "Quỹ Dân số Liên hợp quốc",
+      "name_en": "U.N. Fund for Population Activities (UNFPA)",
+      "aliases": [
+        "Quỹ Dân số Liên hợp quốc",
+        "U.N. Fund for Population Activities (UNFPA)"
+      ]
+    },
+    {
+      "canonical": "UNODC",
+      "name": "Cơ quan phòng chống Ma túy và Tội phạm của Liên hợp quốc",
+      "name_en": "U.N. Office on Drugs and Crime (UNODC)",
+      "aliases": [
+        "Cơ quan phòng chống Ma túy và Tội phạm của Liên hợp quốc",
+        "U.N. Office on Drugs and Crime (UNODC)"
+      ]
+    },
+    {
+      "canonical": "FAO",
+      "name": "Tổ chức Lương thực và Nông nghiệp của Liên hợp quốc",
+      "name_en": "Food and Agriculture Organization (FAO)",
+      "aliases": [
+        "Tổ chức Lương thực và Nông nghiệp của Liên hợp quốc",
+        "Food and Agriculture Organization (FAO)"
+      ]
+    },
+    {
+      "canonical": "UNAIDS",
+      "name": "Chương trình phối hợp của Liên hợp quốc về HIV/AIDS",
+      "name_en": "Joint United Nations Programme on HIV/AIDS (UNAIDS)",
+      "aliases": [
+        "Chương trình phối hợp của Liên hợp quốc về HIV/AIDS",
+        "Joint United Nations Programme on HIV/AIDS (UNAIDS)"
+      ]
+    },
+    {
+      "canonical": "UNESCO",
+      "name": "Tổ chức Giáo dục, Khoa học và Văn hóa của Liên hợp quốc",
+      "name_en": "United Nations Educational, Scientific and Cultural Organization (UNESCO)",
+      "aliases": [
+        "Tổ chức Giáo dục, Khoa học và Văn hóa của Liên hợp quốc",
+        "United Nations Educational, Scientific and Cultural Organization (UNESCO)"
+      ]
+    },
+    {
+      "canonical": "UNIDO",
+      "name": "Tổ chức Phát triển Công nghiệp Liên hợp quốc",
+      "name_en": "U.N. Industrial Development Organization (UNIDO)",
+      "aliases": [
+        "Tổ chức Phát triển Công nghiệp Liên hợp quốc",
+        "U.N. Industrial Development Organization (UNIDO)"
+      ]
+    },
+    {
+      "canonical": "WHO",
+      "name": "Tổ chức Y tế Thế giới",
+      "name_en": "World Health Organization (WHO)",
+      "aliases": [
+        "Tổ chức Y tế Thế giới",
+        "World Health Organization (WHO)"
+      ]
+    },
+    {
+      "canonical": "ADB",
+      "name": "Ngân hàng Phát triển Châu Á",
+      "name_en": "Asian Development Bank (ADB)",
+      "aliases": [
+        "Ngân hàng Phát triển Châu Á",
+        "Asian Development Bank (ADB)"
+      ]
+    },
+    {
+      "canonical": "IMF",
+      "name": "Quỹ Tiền tệ Quốc tế",
+      "name_en": "International Monetary Fund (IMF)",
+      "aliases": [
+        "Quỹ Tiền tệ Quốc tế",
+        "International Monetary Fund (IMF)"
+      ]
+    },
+    {
+      "canonical": "WB",
+      "name": "Ngân hàng Thế giới",
+      "name_en": "World Bank (WB)",
+      "aliases": [
+        "Ngân hàng Thế giới",
+        "World Bank (WB)"
+      ]
+    },
+    {
+      "canonical": "IFC",
+      "name": "Tổ chức Tài chính Quốc tế",
+      "name_en": "International Finance Corporation (IFC)",
+      "aliases": [
+        "Tổ chức Tài chính Quốc tế",
+        "International Finance Corporation (IFC)",
+        "International Finance Corporation",
+        "IFC International Finance Corporation",
+        "International Finance Corporation Resident Mission in Vietnam (IFC)",
+        "The International Finance Corporation Resident Mission in Vietnam"
+      ]
+    },
+    {
+      "canonical": "BRAP-OIF",
+      "name": "Tổ chức Quốc tế Pháp ngữ Văn phòng khu vực Châu Á-Thái Bình Dương",
+      "name_en": "Organization Internationale de la Francophonie Bureau régional pour l'Asie et le Pacifique (BRAP-OIF)",
+      "aliases": [
+        "Tổ chức Quốc tế Pháp ngữ Văn phòng khu vực Châu Á-Thái Bình Dương",
+        "Organization Internationale de la Francophonie Bureau régional pour l'Asie et le Pacifique (BRAP-OIF)"
+      ]
+    },
+    {
+      "canonical": "IOM",
+      "name": "Tổ chức Di cư Quốc tế",
+      "name_en": "International Organization for Migration (IOM)",
+      "aliases": [
+        "Tổ chức Di cư Quốc tế",
+        "International Organization for Migration (IOM)"
+      ]
+    },
+    {
+      "canonical": "ILO",
+      "name": "Tổ chức Lao động Quốc tế",
+      "name_en": "International Labour Organization (ILO)",
+      "aliases": [
+        "Tổ chức Lao động Quốc tế",
+        "International Labour Organization (ILO)"
+      ]
+    },
+    {
+      "canonical": "IFAD",
+      "name": "Quỹ Phát triển Nông nghiệp Quốc tế",
+      "name_en": "International Fund for Agriculture Development (IFAD)",
+      "aliases": [
+        "Quỹ Phát triển Nông nghiệp Quốc tế",
+        "International Fund for Agriculture Development (IFAD)"
+      ]
+    },
+    {
+      "canonical": "UNHCR",
+      "name": "Văn phòng liên lạc của Cao ủy LHQ về người tỵ nạn tại VN",
+      "name_en": "U.N. High Commissioner for Refugess liaison Office in Viet Nam",
+      "aliases": [
+        "Văn phòng liên lạc của Cao ủy LHQ về người tỵ nạn tại VN",
+        "U.N. High Commissioner for Refugess liaison Office in Viet Nam",
+        "U.N. High Commissioner for Refugess liaison Office"
+      ]
+    },
+    {
+      "canonical": "DBHN",
+      "name": "Văn phòng Kinh tế và Văn hóa Đài Bắc tại Hà Nội",
+      "name_en": null,
+      "aliases": [
+        "Văn phòng Kinh tế và Văn hóa Đài Bắc tại Hà Nội"
+      ]
+    },
+    {
+      "canonical": "KOICA",
+      "name": "Cơ quan Hợp tác Quốc tế Hàn Quốc tại Hà Nội",
+      "name_en": "KOICA office in Vietnam",
+      "aliases": [
+        "Cơ quan Hợp tác Quốc tế Hàn Quốc tại Hà Nội",
+        "KOICA office in Vietnam",
+        "KOICA office"
+      ]
+    },
+    {
+      "canonical": "ERK",
+      "name": "Đại sứ quán Hàn Quốc tại Việt Nam",
+      "name_en": "Embassy of Republic of Korea",
+      "aliases": [
+        "Đại sứ quán Hàn Quốc tại Việt Nam",
+        "Embassy of Republic of Korea",
+        "Korean Embassy",
+        "Embassy of South Korea",
+        "Đại sứ quán Hàn Quốc",
+        "Embassy of the Republic of Korea",
+        "Embassy of the Republic of Korea in Vietnam"
+      ]
+    },
+    {
+      "canonical": "UNW",
+      "name": "Tổ chức Phụ nữ Liên hợp quốc tại Việt Nam",
+      "name_en": "UN Woment Vietnam Country office",
+      "aliases": [
+        "Tổ chức Phụ nữ Liên hợp quốc tại Việt Nam",
+        "UN Woment Vietnam Country office"
+      ]
+    },
+    {
+      "canonical": "KOM",
+      "name": "Embassy of Kingdom of Morocco",
+      "name_en": "Ð?i s? quán Vuong qu?c Ma-r?c",
+      "aliases": [
+        "Embassy of Kingdom of Morocco",
+        "Ð?i s? quán Vuong qu?c Ma-r?c",
+        "Đại sứ quán Vương quốc Ma-rốc tại Việt Nam",
+        "Embassy of Morocco"
+      ]
+    },
+    {
+      "canonical": "DHI",
+      "name": "Đại sứ quán Cộng hòa Ha-i-ti tại Việt Nam",
+      "name_en": null,
+      "aliases": [
+        "Đại sứ quán Cộng hòa Ha-i-ti tại Việt Nam"
+      ]
+    },
+    {
+      "canonical": "DADE",
+      "name": "Đại sứ quán Cộng hòa A-dec-bai-dan tại Việt Nam",
+      "name_en": "Embassy of the Republic of Azerbaijan to Vietnam",
+      "aliases": [
+        "Đại sứ quán Cộng hòa A-dec-bai-dan tại Việt Nam",
+        "Embassy of the Republic of Azerbaijan to Vietnam",
+        "Embassy of the Republic of Azerbaijan"
+      ]
+    },
+    {
+      "canonical": "DPERU",
+      "name": "Đại sứ quán Pê-ru tại Việt Nam",
+      "name_en": "The Embassy of Peru in Vietnam",
+      "aliases": [
+        "Đại sứ quán Pê-ru tại Việt Nam",
+        "The Embassy of Peru in Vietnam",
+        "The Embassy of Peru"
+      ]
+    },
+    {
+      "canonical": "CHILE",
+      "name": "Đại sứ quán nước Cộng hòa Chi-lê",
+      "name_en": "The republic of Chile in Viet Nam",
+      "aliases": [
+        "Đại sứ quán nước Cộng hòa Chi-lê",
+        "The republic of Chile in Viet Nam",
+        "The republic of Chile",
+        "Embassy of Chile",
+        "Embassy of the Republic of Chile",
+        "Embassy of the Republic of Chile in Vietnam"
+      ]
+    },
+    {
+      "canonical": "JICA",
+      "name": "Cơ quan hợp tác Quốc tế Nhật Bản",
+      "name_en": "Japan International Cooperation Agency",
+      "aliases": [
+        "Cơ quan hợp tác Quốc tế Nhật Bản",
+        "Japan International Cooperation Agency"
+      ]
+    }
+  ]
+}

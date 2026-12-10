@@ -31,7 +31,7 @@ def test_business_catalog_maps_closed_fields_and_preserves_open_fields() -> None
     assert source["a"][0]["sex"] == "M"
     assert mapped["a"][0]["sex"] == "M"
     assert mapped["a"][0]["nat"] == "USA"
-    assert mapped["a"][0]["pt"] == "O"
+    assert mapped["a"][0]["pt"] == "2"
     assert mapped["a"][0]["vt"] == "NG4"
     assert mapped["a"][0]["ne"] == "2"
     assert any(item.field == "nationality" and item.status == "ALIAS" for item in decisions)
@@ -93,7 +93,7 @@ def test_business_catalog_fuzzy_match_is_scored_and_conservative() -> None:
 
     mapped, decisions = mapper.map_student_target(source)
 
-    assert mapped["a"][0]["pt"] == "O"
+    assert mapped["a"][0]["pt"] == "2"
     passport_decision = next(item for item in decisions if item.field == "passport_type")
     assert passport_decision.status == "FUZZY"
     assert passport_decision.matched_alias == "Công vụ"
@@ -169,8 +169,8 @@ def test_business_catalog_fuzzy_recovers_ctc_ocr_stutters_safely() -> None:
         assert mapper.map_value("number_of_entries", raw) == ("1", "FUZZY")
     assert mapper.map_value("gender", "Femalle") == ("F", "FUZZY")
     assert mapper.map_value("gender", "Malle") == ("M", "FUZZY")
-    assert mapper.map_value("passport_type", "Ordinnary") == ("P", "FUZZY")
-    assert mapper.map_value("passport_type", "Diplomatikk") == ("D", "FUZZY")
+    assert mapper.map_value("passport_type", "Ordinnary") == ("3", "FUZZY")
+    assert mapper.map_value("passport_type", "Diplomatikk") == ("1", "FUZZY")
 
     # Safety guards: short codes, strict visa_type, and unrelated garbage must never mis-map
     assert mapper.map_value("visa_type", "NG9") == (None, "UNMAPPED")

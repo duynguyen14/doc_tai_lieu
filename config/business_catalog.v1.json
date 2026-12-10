@@ -1,5 +1,5 @@
 {
-  "version": "business-catalog-v4.1",
+  "version": "business-catalog-v5.0",
   "catalogs": {
     "gender": {
       "on_unmapped": "null",
@@ -51,47 +51,43 @@
       "on_unmapped": "null",
       "items": [
         {
-          "canonical": "P",
+          "canonical": "1",
           "aliases": [
-            "Ordinary",
-            "Phổ thông",
-            "P",
-            "Ordinaire",
-            "Passeport ordinaire",
-            "Ordinary passport",
-            "Regular passport"
-          ]
-        },
-        {
-          "canonical": "D",
-          "aliases": [
+            "D",
             "Diplomatic",
             "Ngoại giao",
-            "D",
+            "Hộ chiếu ngoại giao",
             "Diplomatique",
             "Passeport diplomatique",
             "Diplomatic passport"
           ]
         },
         {
-          "canonical": "O",
+          "canonical": "2",
           "aliases": [
-            "Official",
-            "Công vụ",
             "O",
+            "S",
+            "Official",
+            "Service",
+            "Công vụ",
+            "Hộ chiếu công vụ",
             "Officiel",
             "Passeport officiel",
             "Official passport",
-            "Hộ chiếu Công vụ"
+            "Passeport de service",
+            "Service passport"
           ]
         },
         {
-          "canonical": "S",
+          "canonical": "3",
           "aliases": [
-            "Service",
-            "S",
-            "Passeport de service",
-            "Service passport"
+            "Ordinary",
+            "Phổ thông",
+            "Hộ chiếu phổ thông",
+            "Ordinaire",
+            "Passeport ordinaire",
+            "Ordinary passport",
+            "Regular passport"
           ]
         }
       ],
@@ -3654,7 +3650,15 @@
     },
     "sender_organization": {
       "on_unmapped": "null",
-      "items": []
+      "items_file": "sender_organizations.v1.json",
+      "allow_ambiguous_aliases": true,
+      "match_mode": "organization",
+      "fuzzy": {
+        "enabled": true,
+        "threshold": 90.0,
+        "min_margin": 8.0,
+        "min_length": 5
+      }
     }
   },
   "sources": {
@@ -3662,5 +3666,6 @@
     "localized_names": "Unicode CLDR 49: en, vi, fr",
     "native_names_and_demonyms": "mledoze/countries snapshot 2026-11-14",
     "business_nationality_codes": "Authoritative 285-code business catalog supplied 2026-11-14"
-  }
+  },
+  "passport_type_rules_file": "passport_type_rules.v1.json"
 }

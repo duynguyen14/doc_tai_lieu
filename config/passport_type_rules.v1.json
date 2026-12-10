@@ -1,0 +1,135 @@
+{
+  "version": "passport-type-rules-v1",
+  "business_codes": {
+    "1": "Hộ chiếu ngoại giao",
+    "2": "Hộ chiếu công vụ",
+    "3": "Hộ chiếu phổ thông"
+  },
+  "notes": [
+    "Use issuing_country, never nationality. Country-specific rules override generic rules.",
+    "Date conditions are optional rule predicates, never inferred from expiration. A date alone does not prove a document generation.",
+    "P and P< ordinary defaults are user business policy, not proof of document type; remove those two rules to require more evidence.",
+    "Legacy PO/PS country rules must be refined when verified document specimens are available. Unsupported special documents do not become ordinary passports.",
+    "KOR PM/PS and CHN PO group into business code 3 by the requested country policy. This is not a validation of MRZ code issuance or a universal ICAO interpretation."
+  ],
+  "standards_source": "https://www.icao.int/sites/default/files/publications/DocSeries/9303_p4_cons_en.pdf",
+  "rules": [
+    {
+      "id": "diplomatic",
+      "document_code": "PD",
+      "issuer": "*",
+      "canonical": "1"
+    },
+    {
+      "id": "ordinary",
+      "document_code": "PP",
+      "issuer": "*",
+      "canonical": "3"
+    },
+    {
+      "id": "legacy-filler-business-default",
+      "document_code": "P<",
+      "issuer": "*",
+      "canonical": "3",
+      "source": "User business fallback; filler alone is not an ICAO ordinary classification"
+    },
+    {
+      "id": "legacy-single-P-business-default",
+      "document_code": "P",
+      "issuer": "*",
+      "canonical": "3",
+      "source": "Compatibility with existing ordinary type P; configurable business fallback"
+    },
+    {
+      "id": "vietnam-official-legacy",
+      "document_code": "PF",
+      "issuer": "VNM",
+      "canonical": "2",
+      "source": "User-supplied legacy country rule"
+    },
+    {
+      "id": "korea-pm-legacy",
+      "document_code": "PM",
+      "issuer": "KOR",
+      "canonical": "3",
+      "source": "User country-specific business grouping; legacy specimens retain these codes"
+    },
+    {
+      "id": "korea-ps-legacy",
+      "document_code": "PS",
+      "issuer": "KOR",
+      "canonical": "3",
+      "source": "User country-specific business grouping; legacy specimens retain these codes"
+    },
+    {
+      "id": "china-po-legacy-business-category",
+      "document_code": "PO",
+      "issuer": "CHN",
+      "canonical": "3",
+      "source": "User country-specific business grouping; legacy specimens retain these codes"
+    },
+    {
+      "id": "official-generic",
+      "document_code": "PO",
+      "issuer": "*",
+      "canonical": "2"
+    },
+    {
+      "id": "service-legacy-generic",
+      "document_code": "PS",
+      "issuer": "*",
+      "canonical": "2",
+      "issued_before": "2026-01-01",
+      "source": "User-supplied legacy service rule; not a global modern code"
+    },
+    {
+      "id": "stateless-modern",
+      "document_code": "PS",
+      "issuer": "*",
+      "canonical": null,
+      "issued_from": "2026-01-01"
+    },
+    {
+      "id": "outside-three-types-pe",
+      "document_code": "PE",
+      "issuer": "*",
+      "canonical": null
+    },
+    {
+      "id": "outside-three-types-pu",
+      "document_code": "PU",
+      "issuer": "*",
+      "canonical": null
+    },
+    {
+      "id": "outside-three-types-pr",
+      "document_code": "PR",
+      "issuer": "*",
+      "canonical": null
+    },
+    {
+      "id": "outside-three-types-pt",
+      "document_code": "PT",
+      "issuer": "*",
+      "canonical": null
+    },
+    {
+      "id": "outside-three-types-pl",
+      "document_code": "PL",
+      "issuer": "*",
+      "canonical": null
+    },
+    {
+      "id": "outside-three-types-pm",
+      "document_code": "PM",
+      "issuer": "*",
+      "canonical": null
+    },
+    {
+      "id": "outside-three-types-px",
+      "document_code": "PX",
+      "issuer": "*",
+      "canonical": null
+    }
+  ]
+}

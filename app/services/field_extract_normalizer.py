@@ -339,7 +339,8 @@ def _catalog_probes(raw_text: str, norm_field: str) -> list[str]:
     probes: list[str] = []
 
     def add(val: str) -> None:
-        v = " ".join(val.split()).strip(" ,.;:-/|()[]<>")
+        punctuation = " ,.;:-/|()[]" if norm_field == "passport_type" else " ,.;:-/|()[]<>"
+        v = " ".join(val.split()).strip(punctuation)
         if v and v not in probes:
             probes.append(v)
 
@@ -360,7 +361,7 @@ def _catalog_probes(raw_text: str, norm_field: str) -> list[str]:
         if m:
             add(f"NG{m.group(1)}")
     elif norm_field == "passport_type":
-        compact_pt = cleaned.replace("<", "").strip()
+        compact_pt = cleaned.strip()
         if compact_pt:
             add(compact_pt)
             if len(compact_pt) == 1:
@@ -414,6 +415,8 @@ def normalize_field_extract_value(
     field: str | None,
     catalog_mapper: Any,
     prefer_dmy: bool = True,
+    issuing_country: str | None = None,
+    issue_date: str | None = None,
 ) -> tuple[str | None, str | None, str, list[str]]:
     """Return (preserved_field_key, normalized_value, mapping_status, candidates)."""
     cleaned_raw = " ".join((raw_text or "").split()).strip()
@@ -431,15 +434,18 @@ def normalize_field_extract_value(
     if norm_field in CODE_FIELDS and catalog_mapper is not None:
         ambiguous_candidates: list[str] = []
         for probe in _catalog_probes(cleaned_raw, norm_field):
-            decision = catalog_mapper.map_decision(norm_field, probe, 1)
-            if decision.status in {"EXACT", "ALIAS", "PATTERN", "FUZZY"} and decision.canonical_value:
+            decision = catalog_mapper.map_decision(norm_field, probe, 1,
+                issuing_country=issuing_country, issue_date=issue_date)
+            if decision.status in {"EXACT", "ALIAS", "PATTERN", "FUZZY", "RULE"} and decision.canonical_value:
                 return field_key, decision.canonical_value, "MAPPED", []
             if decision.status == "AMBIGUOUS" and not ambiguous_candidates:
                 ambiguous_candidates = [
                     item["code"] for item in decision.candidates if item.get("code")
                 ]
         if ambiguous_candidates:
-            return field_key, ambiguous_candidates[0], "AMBIGUOUS", ambiguous_candidates
+            return field_key, (None if norm_field in {'passport_type', 'sender_organization'} else ambiguous_candidates[0]), "AMBIGUOUS", ambiguous_candidates
+        if norm_field in {'passport_type', 'sender_organization'}:
+            return field_key, None, 'UNMAPPED', []
         return field_key, cleaned_raw, "UNMAPPED", []
 
     if norm_field in DATE_FIELDS:

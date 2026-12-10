@@ -11,8 +11,16 @@ from pathlib import Path
 from typing import Any, Literal
 
 from app.core.config import Settings
+from app.services.organization_matching import (
+    organization_similarity,
+    organization_tokens,
+    organization_weights,
+)
+from app.services.passport_type_rules import PassportTypeRules
 
-MappingStatus = Literal["NULL", "EXACT", "ALIAS", "PATTERN", "FUZZY", "AMBIGUOUS", "UNMAPPED"]
+MappingStatus = Literal[
+    "NULL", "EXACT", "ALIAS", "PATTERN", "FUZZY", "AMBIGUOUS", "UNMAPPED", "RULE"
+]
 
 
 def normalize_catalog_alias(value: str) -> str:
@@ -76,7 +84,7 @@ class CatalogMappingDecision:
 
 @dataclass(frozen=True)
 class _Catalog:
-    aliases: dict[str, str]
+    aliases: dict[str, tuple[str, ...]]
     alias_labels: dict[str, str]
     canonical_values: frozenset[str]
     on_unmapped: Literal["null", "preserve"]
@@ -88,6 +96,9 @@ class _Catalog:
     fuzzy_min_margin: float
     fuzzy_min_length: int
     fuzzy_candidates: tuple[tuple[str, str, str], ...]
+    match_mode: str = "generic"
+    organization_weights: dict[str, float] = dataclass_field(default_factory=dict)
+    organization_context: dict[str, frozenset[str]] = dataclass_field(default_factory=dict)
     fuzzy_cache: dict[
         str, tuple[str | None, MappingStatus, str | None, float | None, float | None]
     ] = dataclass_field(default_factory=dict, compare=False, repr=False)
@@ -106,8 +117,11 @@ class _Catalog:
         if cleaned in self.canonical_values:
             return cleaned, "EXACT", cleaned, 100.0, None
         normalized = normalize_catalog_alias(cleaned)
-        canonical = self.aliases.get(normalized)
-        if canonical is not None:
+        targets = self.aliases.get(normalized)
+        if targets and len(targets) > 1:
+            return None, "AMBIGUOUS", self.alias_labels.get(normalized), 100.0, 100.0
+        if targets:
+            canonical = targets[0]
             status: MappingStatus = "EXACT" if cleaned == canonical else "ALIAS"
             return canonical, status, self.alias_labels.get(normalized), 100.0, None
         candidate = re.sub(r"[\s._/-]+", "", cleaned).upper()
@@ -164,6 +178,16 @@ class _Catalog:
         has_repeats = col_norm != normalized and len(col_norm) >= 4
         cutoff = self.fuzzy_threshold - self.fuzzy_min_margin
         for alias, canonical, label in self.fuzzy_candidates:
+            if self.match_mode == "organization":
+                locations = {"hochiminh", "danang", "hanoi", "beijing", "bangkok"}
+                query_cities = organization_tokens(normalized) & locations
+                source_cities = self.organization_context.get(canonical, frozenset()) & locations
+                if query_cities and source_cities and not query_cities & source_cities:
+                    continue
+                score = organization_similarity(normalized, alias, self.organization_weights)
+                if score >= cutoff and score > best_by_canonical.get(canonical, (-1, ""))[0]:
+                    best_by_canonical[canonical] = (score, label)
+                continue
             # SequenceMatcher cannot exceed this length-only upper bound.  Skip
             # impossible candidates before running the more expensive matcher.
             max_possible = 200.0 * min(len(normalized), len(alias)) / (len(normalized) + len(alias))
@@ -202,9 +226,10 @@ class BusinessCatalogMapper:
     }
     NOTE_FIELDS = {"snd": "sender_organization"}
 
-    def __init__(self, *, version: str, catalogs: dict[str, _Catalog]) -> None:
+    def __init__(self, *, version: str, catalogs: dict[str, _Catalog], passport_rules=None) -> None:
         self.version = version
         self._catalogs = catalogs
+        self._passport_rules = passport_rules
 
     @classmethod
     def from_settings(cls, settings: Settings) -> BusinessCatalogMapper:
@@ -236,10 +261,15 @@ class BusinessCatalogMapper:
                 raise ValueError(f"Catalog {field!r} has invalid on_unmapped policy.")
             pattern_text = raw_catalog.get("canonical_pattern")
             pattern = re.compile(str(pattern_text)) if pattern_text else None
-            aliases: dict[str, str] = {}
+            aliases: dict[str, tuple[str, ...]] = {}
             alias_labels: dict[str, str] = {}
             canonical_values: set[str] = set()
             items = raw_catalog.get("items", [])
+            if raw_catalog.get("items_file"):
+                source = (path.parent / raw_catalog["items_file"]).resolve()
+                if not source.is_relative_to(path.parent.resolve()):
+                    raise ValueError("Catalog items file must stay within the config directory")
+                items = json.loads(source.read_text(encoding="utf-8"))["items"]
             if not isinstance(items, list):
                 raise ValueError(f"Catalog {field!r} items must be an array.")
             for item in items:
@@ -257,12 +287,16 @@ class BusinessCatalogMapper:
                 for alias in raw_aliases:
                     normalized = normalize_catalog_alias(str(alias))
                     previous = aliases.get(normalized)
-                    if previous is not None and previous != canonical:
+                    if (
+                        previous is not None
+                        and canonical not in previous
+                        and not raw_catalog.get("allow_ambiguous_aliases", False)
+                    ):
                         raise ValueError(
                             f"Catalog {field!r} alias {alias!r} maps to both "
                             f"{previous!r} and {canonical!r}."
                         )
-                    aliases[normalized] = canonical
+                    aliases[normalized] = tuple(dict.fromkeys([*(previous or ()), canonical]))
                     alias_labels.setdefault(normalized, str(alias).strip())
             raw_fuzzy = raw_catalog.get("fuzzy", {})
             if not isinstance(raw_fuzzy, dict):
@@ -279,7 +313,8 @@ class BusinessCatalogMapper:
                 raise ValueError(f"Catalog {field!r} fuzzy min_length must be positive.")
             fuzzy_candidates = tuple(
                 (alias, canonical, alias_labels[alias])
-                for alias, canonical in aliases.items()
+                for alias, targets in aliases.items()
+                for canonical in targets
                 if len(alias) >= fuzzy_min_length
             )
             catalogs[str(field)] = _Catalog(
@@ -295,8 +330,31 @@ class BusinessCatalogMapper:
                 fuzzy_min_margin=fuzzy_min_margin,
                 fuzzy_min_length=fuzzy_min_length,
                 fuzzy_candidates=fuzzy_candidates,
+                match_mode=raw_catalog.get("match_mode", "generic"),
+                organization_weights=organization_weights(aliases)
+                if raw_catalog.get("match_mode") == "organization"
+                else {},
+                organization_context={
+                    canonical: frozenset().union(
+                        *(
+                            organization_tokens(normalize_catalog_alias(alias))
+                            for item in items
+                            if item["canonical"] == canonical
+                            for alias in item.get("aliases", [])
+                        )
+                    )
+                    for canonical in canonical_values
+                }
+                if raw_catalog.get("match_mode") == "organization"
+                else {},
             )
-        return cls(version=version, catalogs=catalogs)
+        rules = None
+        if payload.get("passport_type_rules_file"):
+            source = (path.parent / payload["passport_type_rules_file"]).resolve()
+            if not source.is_relative_to(path.parent.resolve()):
+                raise ValueError("Passport rule file must stay within the config directory")
+            rules = PassportTypeRules(source)
+        return cls(version=version, catalogs=catalogs, passport_rules=rules)
 
     def map_student_target(
         self, target: dict[str, Any]
@@ -318,19 +376,39 @@ class BusinessCatalogMapper:
                     self._map_value(applicant, alias, field, index, decisions)
         return output, decisions
 
-    def map_value(self, field: str, value: Any) -> tuple[str | None, MappingStatus]:
+    def map_value(self, field: str, value: Any, **context) -> tuple[str | None, MappingStatus]:
         """Map one specialist value without exposing raw catalog internals."""
         catalog = self._catalogs.get(field)
         if catalog is None:
             if value is None or not str(value).strip():
                 return None, "NULL"
             return str(value).strip(), "UNMAPPED"
-        return catalog.map(value)
+        decision = self.map_decision(field, value, **context)
+        return decision.canonical_value, decision.status
 
-    def map_decision(self, field: str, value: Any, applicant_index=None) -> CatalogMappingDecision:
+    def map_decision(
+        self, field: str, value: Any, applicant_index=None, *, issuing_country=None, issue_date=None
+    ) -> CatalogMappingDecision:
         """Auditable decision; ambiguous candidates remain codes, never invented labels."""
         catalog = self._catalogs.get(field)
         raw = None if value is None else str(value)
+        if field == "passport_type" and self._passport_rules is not None:
+            result = self._passport_rules.resolve(
+                value, issuing_country=issuing_country, issue_date=issue_date
+            )
+            if result is not None:
+                return CatalogMappingDecision(
+                    field,
+                    applicant_index,
+                    raw,
+                    result["canonical"],
+                    result["status"],
+                    matched_alias="rules:" + ",".join(result["rule_ids"]),
+                    candidates=[
+                        {"code": code, "rule_ids": result["rule_ids"]}
+                        for code in result["candidates"]
+                    ],
+                )
         if catalog is None:
             return CatalogMappingDecision(
                 field, applicant_index, raw, None, "NULL" if not raw else "UNMAPPED"
@@ -338,6 +416,14 @@ class BusinessCatalogMapper:
         canonical, status, alias, score, second = catalog.match(value)
         choices = []
         if status == "AMBIGUOUS":
+            exact_targets = catalog.aliases.get(normalize_catalog_alias(raw or ""))
+            if exact_targets and len(exact_targets) > 1:
+                choices = [
+                    {"code": code, "score": 100.0, "matched_alias": alias} for code in exact_targets
+                ]
+                return CatalogMappingDecision(
+                    field, applicant_index, raw, None, status, alias, score, second, choices
+                )
             choices = [
                 {"code": code, "score": s, "matched_alias": label}
                 for s, code, label in catalog.rank_fuzzy(normalize_catalog_alias(raw or ""))
@@ -365,17 +451,28 @@ class BusinessCatalogMapper:
         if catalog is None:
             return
         raw = payload.get(alias)
-        canonical, status, matched_alias, score, second_best_score = catalog.match(raw)
-        payload[alias] = canonical
-        decisions.append(
-            CatalogMappingDecision(
-                field=field,
-                applicant_index=applicant_index,
-                raw_value=None if raw is None else str(raw),
-                canonical_value=canonical,
-                status=status,
-                matched_alias=matched_alias,
-                match_score=score,
-                second_best_score=second_best_score,
-            )
+        decision = self.map_decision(
+            field,
+            raw,
+            applicant_index,
+            issuing_country=payload.get("issuing_country"),
+            issue_date=payload.get("pid"),
         )
+        payload[alias] = decision.canonical_value
+        decisions.append(decision)
+
+    def map_passport_fields(self, fields):
+        return self.map_decision(
+            "passport_type",
+            fields.get("document_code"),
+            issuing_country=fields.get("issuing_country"),
+            issue_date=fields.get("issue_date") or fields.get("date_of_issue"),
+        )
+
+
+def decision_values(decision):
+    if decision.canonical_value is not None:
+        return [decision.canonical_value]
+    if decision.status == "AMBIGUOUS":
+        return list(dict.fromkeys(item["code"] for item in decision.candidates if item.get("code")))
+    return []

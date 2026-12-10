@@ -89,6 +89,32 @@ def test_field_extract_catalog_mapping_nationality_and_gender():
     assert r2.json()["mapping_status"] == "MAPPED"
 
 
+def test_field_extract_preserves_full_mrz_code_and_accepts_issuer_context():
+    b64 = base64.b64encode(b"image").decode('ascii')
+    for raw, issuer, expected in [('PDVNM', None, '1'), ('PO', 'CHN', '3'), ('PO', 'SGP', '2'), ('P<', None, '3')]:
+        response = _make_client(raw).post('/api/v1/ocr/field-extract',
+            json={'image_base64': b64, 'field': 'passport_type', 'issuing_country': issuer})
+        assert response.status_code == 200
+        assert response.json()['value'] == expected
+        assert response.json()['raw_text'] == raw
+    response = _make_client('PO').post('/api/v1/ocr/field-extract',
+        data={'field': 'passport_type', 'issuing_country': 'CHN'}, files={'file': ('crop.png', b'image', 'image/png')})
+    assert response.status_code == 200 and response.json()['value'] == '3'
+    response = _make_client('PO').post('/api/v1/ocr/field-extract', json={'image_base64': b64, 'field': 'passport_type'})
+    assert response.json()['value'] is None
+    assert set(response.json()['candidates']) == {'2', '3'}
+
+
+def test_field_extract_organization_ambiguity_does_not_select_first_code():
+    b64 = base64.b64encode(b'image').decode('ascii')
+    response = _make_client('Embassy of Korea').post('/api/v1/ocr/field-extract',
+        json={'image_base64': b64, 'field': 'sender_organization'})
+    assert response.status_code == 200
+    assert response.json()['value'] is None
+    assert response.json()['mapping_status'] == 'AMBIGUOUS'
+    assert set(response.json()['candidates']) == {'ERK', 'DHQ1'}
+
+
 def test_field_extract_date_passport_and_full_name_normalization():
     b64 = base64.b64encode(b"\x89PNG\r\n\x1a\nfake").decode("ascii")
 
@@ -204,9 +230,9 @@ def test_field_extract_strong_catalog_and_identity_normalization():
         ("F / NỮ", "gender", "F"),
         ("M / NAM", "gender", "M"),
         ("Femaale", "gender", "F"),
-        ("Hộ chiếu công vụ", "passport_type", "O"),
-        ("Diplomatikk passport", "passport_type", "D"),
-        ("P<", "passport_type", "P"),
+        ("Hộ chiếu công vụ", "passport_type", "2"),
+        ("Diplomatikk passport", "passport_type", "1"),
+        ("P<", "passport_type", "3"),
         ("Thị thực NG 4", "visa_type", "NG4"),
         ("Visa NG-2", "visa_type", "NG2"),
         ("Quốc tịch: Nhâật Bản", "nationality", "JPN"),

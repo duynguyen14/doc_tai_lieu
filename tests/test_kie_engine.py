@@ -638,7 +638,7 @@ def test_stitch_split_date_entities_and_catalog_aliases():
     ]
     out, _report, warnings = build_output(record, relations, mapper, prefer_dmy=True)
     assert out.note.issue_date == ["07/05/2026"]
-    assert out.note.sender_organization == ["Embassy of the United Arab Emirates"]
+    assert out.note.sender_organization == ["DAR1"]
     assert out.applicants[0].date_of_birth == ["05/11/1995"]
     assert out.applicants[0].passport_issue_date == ["28/02/2024"]
     assert out.applicants[0].passport_expiration == ["27/02/2029"]

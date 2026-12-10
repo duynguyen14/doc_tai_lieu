@@ -392,7 +392,10 @@ ocr_router = APIRouter(prefix="/ocr", tags=["field-ocr"])
 
 async def _extract_image_bytes_and_field(
     request: Request, max_bytes: int, max_mb: int
-) -> tuple[bytes, str | None]:
+) -> tuple[bytes, str | None, dict[str, str]]:
+    def context(values):
+        return {key: str(values[key]).strip() for key in ('issuing_country', 'issue_date')
+                if values.get(key) is not None and str(values[key]).strip()}
     content_type = (request.headers.get("content-type") or "").lower()
     if "application/json" in content_type:
         try:
@@ -417,7 +420,7 @@ async def _extract_image_bytes_and_field(
             raise DocumentValidationError(f"File exceeds the {max_mb} MB limit.")
         field_val = body.get("field")
         field_str = str(field_val).strip() if field_val is not None and str(field_val).strip() else None
-        return img_bytes, field_str
+        return img_bytes, field_str, context(body)
 
     if "multipart/form-data" in content_type:
         form = await request.form()
@@ -430,14 +433,14 @@ async def _extract_image_bytes_and_field(
                     img_bytes = await item.read()
                     if len(img_bytes) > max_bytes:
                         raise DocumentValidationError(f"File exceeds the {max_mb} MB limit.")
-                    return img_bytes, field_str
+                    return img_bytes, field_str, context(form)
             for key in ("image_base64", "file_base64", "base64"):
                 val = form.get(key)
                 if isinstance(val, str) and val.strip():
                     img_bytes = _decode_base64_pdf(val)
                     if len(img_bytes) > max_bytes:
                         raise DocumentValidationError(f"File exceeds the {max_mb} MB limit.")
-                    return img_bytes, field_str
+                    return img_bytes, field_str, context(form)
             raise DocumentValidationError("Multipart form must include an image 'file' or 'image_base64'.")
         finally:
             await form.close()
@@ -465,7 +468,7 @@ async def extract_single_field_ocr(
         )
     settings = request.app.state.settings
     try:
-        img_bytes, field_name = await _extract_image_bytes_and_field(
+        img_bytes, field_name, mapping_context = await _extract_image_bytes_and_field(
             request,
             max_bytes=settings.max_file_size_bytes,
             max_mb=settings.max_file_size_mb,
@@ -476,6 +479,7 @@ async def extract_single_field_ocr(
             service.extract_field_from_image,
             image_bytes=img_bytes,
             field=field_name,
+            **mapping_context,
         )
     except DocumentValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc

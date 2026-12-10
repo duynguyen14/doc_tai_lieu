@@ -55,7 +55,7 @@ def test_passport_values_merge_by_exact_passport_and_are_catalog_codes() -> None
     ]
     assert applicant.gender == ["F"]
     assert applicant.nationality == ["CAN"]
-    assert applicant.passport_type == ["P"]
+    assert applicant.passport_type == ["3"]
     assert applicant.number_of_entries == ["MULTIPLE"]
     assert applicant.passport_expiration == ["2027-12-16", "2027-12-15"]
 
@@ -187,7 +187,7 @@ def test_grounded_select_distinct_keeps_first_bbox_only() -> None:
     ]
     out, _, _ = build_output(record, relations, mapper)
     assert out.applicants[0].gender == ["F"]
-    assert out.note.sender_organization == ["Embassy of USA"]
+    assert out.note.sender_organization == ["DHK1"]
 
     grounded = build_grounded_output(record, relations, mapper)
     assert len(grounded.applicants[0].gender) == 1

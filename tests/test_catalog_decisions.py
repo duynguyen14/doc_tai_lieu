@@ -43,8 +43,8 @@ def test_fuzzy_runner_up_below_threshold_still_blocks_unsafe_winner(tmp_path):
 
 def test_alias_expansion_keeps_existing_code_sets_and_raw_unknowns_out():
     mapper = BusinessCatalogMapper.from_path(Path("config/business_catalog.v1.json"))
-    assert mapper.map_decision("passport_type", "Diplomatic passport").canonical_value == "D"
-    assert mapper.map_decision("passport_type", "Official passport").canonical_value == "O"
+    assert mapper.map_decision("passport_type", "Diplomatic passport").canonical_value == "1"
+    assert mapper.map_decision("passport_type", "Official passport").canonical_value == "2"
     assert mapper.map_decision("sender_organization", "Unknown Embassy").canonical_value is None
     assert mapper.map_decision("request_type_code", "Unknown Type").canonical_value is None
     assert len(mapper._catalogs["nationality"].canonical_values) == 285
@@ -58,7 +58,7 @@ def test_case_sensitive_codes_are_not_fuzzed_into_localized_aliases():
 
 def test_observed_official_passport_phrase_and_ambiguous_uk_codes():
     mapper = BusinessCatalogMapper.from_path(Path("config/business_catalog.v1.json"))
-    assert mapper.map_value("passport_type", "Hộ chiếu Công vụ") == ("O", "ALIAS")
+    assert mapper.map_value("passport_type", "Hộ chiếu Công vụ") == ("2", "ALIAS")
     # Multiple business codes carry the UK label; do not select one by spelling.
     assert mapper.map_value("nationality", "UK") == (None, "UNMAPPED")
     assert mapper.map_value("nationality", "Anh") == (None, "UNMAPPED")

@@ -59,7 +59,8 @@ class ProductionExtractionService:
                 if decision.applicant_index is not None
                 else "."
             )
-            for decision in unmapped
+            for decision in decisions
+            if decision.status in {"UNMAPPED", "AMBIGUOUS"} and decision.raw_value
         ]
         report = ProductionCatalogMappingReport(
             catalog_version=self._catalog_mapper.version,
@@ -298,6 +299,7 @@ class ProductionExtractionService:
             mapped_output,
             ocr_result.passport_results,
             self._catalog_mapper,
+            catalog_mapping=catalog_mapping,
             visa_form_results=ocr_result.visa_form_results,
             format_dates_dmy=self.settings.cpu_date_prefer_dmy,
         )
@@ -391,6 +393,7 @@ class ProductionExtractionService:
                 mapped_output,
                 ocr_result.passport_results,
                 self._catalog_mapper,
+                catalog_mapping=catalog_mapping,
                 format_dates_dmy=self.settings.cpu_date_prefer_dmy,
             )
             warnings_list = list(
@@ -472,6 +475,7 @@ class ProductionExtractionService:
                 pad_x=self.settings.cpu_grounded_bbox_pad_x,
                 pad_y=self.settings.cpu_grounded_bbox_pad_y,
             )
+            warnings_list = list(dict.fromkeys([*warnings_list, *grounded.warnings]))
             grounded.warnings = warnings_list
         response = ProductionExtractionResponse(
             request_id=request_id,
@@ -635,12 +639,26 @@ class ProductionExtractionService:
         if not self._acquire_worker_lock():
             raise ProductionExtractionError("The CPU extraction worker is busy. Retry shortly.")
         try:
-            return self._extract_split_locked(pdf_path=pdf_path, filename=filename, sha256=sha256)
+            response = self._extract_split_locked(pdf_path=pdf_path, filename=filename, sha256=sha256)
+            from app.services.kie_output import is_usable_passport_mrz
+
+            for result in response.passport_results:
+                if not is_usable_passport_mrz(result):
+                    continue
+                decision = self._catalog_mapper.map_passport_fields(result.fields or {})
+                if decision.status in {"UNMAPPED", "AMBIGUOUS"} and result.fields.get('document_code'):
+                    warning = (f'PASSPORT_TYPE_{decision.status}: page {result.page_number}; '
+                        f'code={result.fields.get("document_code")!r}, issuer={result.fields.get("issuing_country")!r}; {decision.matched_alias}')
+                    if warning not in response.warnings:
+                        response.warnings.append(warning)
+                    if response.grounded_output is not None and warning not in response.grounded_output.warnings:
+                        response.grounded_output.warnings.append(warning)
+            return response
         finally:
             self._lock.release()
 
     def extract_field_from_image(
-        self, *, image_bytes: bytes, field: str | None = None
+        self, *, image_bytes: bytes, field: str | None = None, issuing_country: str | None = None, issue_date: str | None = None
     ):
         """OCR a single cropped/full image and optionally normalize/map it by field catalog."""
         from app.schemas.production_extraction import (
@@ -683,6 +701,8 @@ class ProductionExtractionService:
             field=field,
             catalog_mapper=self._catalog_mapper,
             prefer_dmy=self.settings.cpu_date_prefer_dmy,
+            issuing_country=issuing_country,
+            issue_date=issue_date,
         )
 
         return FieldExtractResponse(

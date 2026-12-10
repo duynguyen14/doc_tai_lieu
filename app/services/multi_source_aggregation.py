@@ -13,6 +13,7 @@ from app.schemas.visa_form_reading import VisaFormPageReading
 from app.services.business_catalog import (
     BusinessCatalogMapper,
     normalize_catalog_alias,
+    decision_values,
 )
 
 # Priority groups:
@@ -137,8 +138,7 @@ def normalize_visa_form_field(
     if not cleaned:
         return []
     if field_name in CODE_FIELDS:
-        mapped, status = catalog_mapper.map_value(field_name, cleaned)
-        return [mapped] if (mapped and status != "UNMAPPED") else []
+        return decision_values(catalog_mapper.map_decision(field_name, cleaned))
     if field_name in DATE_FIELDS:
         cands = date_candidates(cleaned, prefer_dmy=format_dates_dmy)
         if not cands:
@@ -274,6 +274,7 @@ def build_multi_source_output(
     visa_form_results: list[VisaFormPageReading] | None = None,
     allow_name_birth_matching: bool = True,
     format_dates_dmy: bool = False,
+    catalog_mapping=None,
 ) -> MultiValueBusinessOutput:
     note = mapped_target.get("n")
     note = note if isinstance(note, dict) else {}
@@ -289,6 +290,14 @@ def build_multi_source_output(
             if isinstance(item, dict)
         ],
     )
+    if catalog_mapping is not None:
+        for entry in catalog_mapping.entries:
+            if entry.status != 'AMBIGUOUS':
+                continue
+            destination = output.note if entry.applicant_index is None else (
+                output.applicants[entry.applicant_index - 1] if 0 < entry.applicant_index <= len(output.applicants) else None)
+            if destination is not None and hasattr(destination, entry.field):
+                setattr(destination, entry.field, list(dict.fromkeys(item['code'] for item in entry.candidates if item.get('code'))) or [None])
     if base_output is not None:
         from app.services.kie_output import normalize_full_name
 
@@ -325,10 +334,8 @@ def build_multi_source_output(
         nationality, _ = catalog_mapper.map_value(
             "nationality", fields.get("nationality")
         )
-        document_code = (fields.get("document_code") or "").replace("<", "")[:1]
-        passport_type, _ = catalog_mapper.map_value(
-            "passport_type", document_code or None
-        )
+        type_decision = catalog_mapper.map_passport_fields(fields)
+        passport_types = decision_values(type_decision)
 
         from app.services.kie_output import date_candidates
 
@@ -344,7 +351,8 @@ def build_multi_source_output(
         _add_value(applicant.gender, gender, field_name="gender", prepend=True)
         _add_value(applicant.nationality, nationality, field_name="nationality", prepend=True)
         _add_value(applicant.passport_number, passport_number, field_name="passport_number", prepend=True)
-        _add_value(applicant.passport_type, passport_type, field_name="passport_type", prepend=True)
+        for passport_type in reversed(passport_types):
+            _add_value(applicant.passport_type, passport_type, field_name="passport_type", prepend=True)
         _add_value(applicant.passport_expiration, _fmt_date(fields.get("expiry_date")), field_name="passport_expiration", prepend=True)
 
     # Merge VISA_APPLICATION_FORM pages:

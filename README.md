@@ -61,4 +61,8 @@ Các phép chuẩn hóa và ghép danh tính theo quy tắc không có xác su�
 Không cộng điểm giữa các lần nhắc, không chọn/loại option theo confidence;
 giá trị trùng vẫn giữ bằng chứng đầu tiên/nguồn ưu tiên như trước.
 
+Loại hộ chiếu đầu ra dùng mã nghiệp vụ `1/2/3`; cơ quan gửi văn bản dùng MA từ
+danh mục 224 cơ quan. Quy tắc MRZ theo nước cấp, alias/fuzzy và cách giữ các mã
+chưa phân biệt được xem tại [docs/business_catalog_mapping.md](docs/business_catalog_mapping.md).
+
 

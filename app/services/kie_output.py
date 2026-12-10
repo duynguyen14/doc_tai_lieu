@@ -6,6 +6,7 @@ import re
 import unicodedata
 from datetime import date
 from app.services.field_confidence import declared_score, entity_confidence, minimum_score
+from app.services.business_catalog import decision_values
 
 from app.schemas.production_extraction import (
     GroundedBusinessApplicant,
@@ -416,11 +417,8 @@ def build_output(record, relations, mapper, *, prefer_dmy: bool = True):
             decision = mapper.map_decision(field, raw, index)
             entries.append(decision.as_dict())
             if decision.status == "UNMAPPED":
-                if field == "sender_organization" and raw:
-                    values = [raw]
-                else:
-                    warnings.append(f"CATALOG_UNMAPPED: {field}={raw!r} for candidate {index}.")
-                    values = []
+                warnings.append(f"CATALOG_UNMAPPED: {field}={raw!r} for candidate {index}.")
+                values = []
             elif decision.status == "AMBIGUOUS":
                 warnings.append(
                     f"CATALOG_AMBIGUOUS: {field}={raw!r} for candidate {index}; "
@@ -506,9 +504,7 @@ def build_grounded_output(
         raw = literal(ent)
         if field in CODE_FIELDS:
             decision = mapper.map_decision(field, raw, index)
-            if decision.status == "UNMAPPED" and field == "sender_organization" and raw:
-                values = [raw]
-            elif decision.status == "AMBIGUOUS":
+            if decision.status == "AMBIGUOUS":
                 values = [item["code"] for item in decision.candidates]
             else:
                 values = [decision.canonical_value] if decision.canonical_value else []
@@ -645,8 +641,12 @@ def merge_passport_into_grounded(
 
         gender, _ = catalog_mapper.map_value("gender", fields.get("sex"))
         nationality, _ = catalog_mapper.map_value("nationality", fields.get("nationality"))
-        document_code = (fields.get("document_code") or "").replace("<", "")[:1]
-        passport_type, _ = catalog_mapper.map_value("passport_type", document_code or None)
+        document_code = fields.get('document_code') or None
+        type_decision = catalog_mapper.map_passport_fields(fields)
+        passport_types = decision_values(type_decision)
+        if type_decision.status in {'UNMAPPED', 'AMBIGUOUS'} and document_code:
+            merged.warnings.append(f'PASSPORT_TYPE_{type_decision.status}: page {result.page_number}; '
+                f'code={document_code!r}, issuer={fields.get("issuing_country")!r}; {type_decision.matched_alias}')
 
         mrz_entries = [
             ("full_name", full_name, raw_full_name),
@@ -654,7 +654,7 @@ def merge_passport_into_grounded(
             ("gender", gender, fields.get("sex")),
             ("nationality", nationality, fields.get("nationality")),
             ("passport_number", passport_number, passport_number),
-            ("passport_type", passport_type, document_code or None),
+            *[("passport_type", value, document_code) for value in reversed(passport_types)],
             ("passport_expiration", _fmt_date(fields.get("expiry_date")), fields.get("expiry_date")),
         ]
         # Identity & passport fields: Passport (MRZ) wins at [0] ahead of Note
