@@ -654,6 +654,15 @@ def merge_passport_into_grounded(
             ("passport_expiration", _fmt_date(fields.get("expiry_date")), fields.get("expiry_date")),
         ]
         # Identity & passport fields: Passport (MRZ) wins at [0] ahead of Note
+        mrz_box = _apply_bbox_padding(
+            list(result.mrz_bbox) if getattr(result, "mrz_bbox", None) else None,
+            getattr(result, "page_width", None),
+            getattr(result, "page_height", None),
+            pad_x,
+            pad_y,
+        )
+        mrz_pw = getattr(result, "page_width", None)
+        mrz_ph = getattr(result, "page_height", None)
         for field_name, val, raw_val in mrz_entries:
             if not val or not str(val).strip():
                 continue
@@ -665,9 +674,9 @@ def merge_passport_into_grounded(
                     value=cleaned_val,
                     raw_text=(str(raw_val).strip() if raw_val else cleaned_val),
                     page=result.page_number,
-                    bbox=None,
-                    page_width=None,
-                    page_height=None,
+                    bbox=mrz_box,
+                    page_width=mrz_pw,
+                    page_height=mrz_ph,
                 ),
                 prepend=True,
             )

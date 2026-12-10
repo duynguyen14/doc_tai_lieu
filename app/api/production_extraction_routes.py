@@ -286,6 +286,9 @@ def _page_summaries(
     result: ProductionExtractionResponse,
     settings: Any = None,
 ) -> list[DocumentPageClassificationSummary]:
+    from app.services.kie_output import is_usable_passport_mrz
+    from app.services.multi_source_aggregation import _passport_key
+
     mapping_path: Path | None = None
     if settings is not None:
         raw_path = getattr(settings, "production_page_type_mapping_path", None)
@@ -293,12 +296,29 @@ def _page_summaries(
             resolver = getattr(settings, "resolve_optional_project_path", None)
             mapping_path = resolver(raw_path) if callable(resolver) else Path(raw_path)
     default_label, mapping = _load_page_type_mapping(mapping_path)
+
+    passport_no_by_page: dict[int, str] = {}
+    for vf_page in getattr(result, "visa_form_results", None) or []:
+        for fld in vf_page.fields or []:
+            if fld.field_code == "passport_number":
+                pp = _passport_key(fld.raw_text)
+                if len(pp) >= 5:
+                    passport_no_by_page[vf_page.page_number] = pp
+                    break
+    for mrz in getattr(result, "passport_results", None) or []:
+        if not is_usable_passport_mrz(mrz):
+            continue
+        doc_no = _passport_key((mrz.fields or {}).get("document_number"))
+        if len(doc_no) >= 5:
+            passport_no_by_page[mrz.page_number] = doc_no
+
     return [
         DocumentPageClassificationSummary(
             page_number=p.page_number,
             page_type=mapping.get(p.page_type, default_label),
             classification_confidence=p.classification_confidence,
             used_for_extraction=p.used_for_extraction,
+            passport_no=passport_no_by_page.get(p.page_number),
         )
         for p in (result.pages or [])
     ]

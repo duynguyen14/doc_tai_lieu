@@ -238,6 +238,9 @@ def test_three_source_priority_order_passport_note_and_visa_form() -> None:
         page_number=15,
         found=True,
         checksum_pass=True,
+        mrz_bbox=[100, 1800, 1500, 2100],
+        page_width=1654,
+        page_height=2339,
         fields={
             "document_code": "P<",
             "surname": "RICHARDS",
@@ -292,7 +295,10 @@ def test_three_source_priority_order_passport_note_and_visa_form() -> None:
     )
     gapp = merged_g.applicants[0]
     assert [x.value for x in gapp.full_name] == ["RICHARDS CIARA SARAH", "CIARA SARAH NOTE", "CIARA FORM"]
-    assert gapp.full_name[0].page == 15 and gapp.full_name[0].bbox is None  # Passport first
+    assert gapp.full_name[0].page == 15
+    assert gapp.full_name[0].bbox == [90, 1792, 1510, 2108]  # Passport MRZ bbox (padded)
+    assert gapp.full_name[0].page_width == 1654 and gapp.full_name[0].page_height == 2339
+    assert gapp.passport_number[0].page == 15 and gapp.passport_number[0].bbox == [90, 1792, 1510, 2108]
     assert gapp.full_name[1].page == 9  # Note second
     assert gapp.full_name[2].page == 14 and gapp.full_name[2].bbox == [90, 92, 410, 148]  # Visa Form third (padded)
     assert [x.value for x in gapp.entry_date] == ["15/08/2026", "10/08/2026"]

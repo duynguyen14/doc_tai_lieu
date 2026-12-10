@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -21,6 +22,9 @@ class _PageWork:
     detector_ms: float = 0.0
     crop_ms: float = 0.0
     deskew_angle: float = 0.0
+    mrz_bbox: list[int] | None = None
+    page_width: int | None = None
+    page_height: int | None = None
     lines: list[MrzLineCrop] | None = None
     ocr_results: list[dict[str, Any]] | None = None
     warning: str | None = None
@@ -31,12 +35,21 @@ def _process_single_page(
     image: np.ndarray,
     detector: OnnxMrzDetector,
 ) -> _PageWork:
-    work = _PageWork(page_number=page_number)
+    height, width = image.shape[:2]
+    work = _PageWork(page_number=page_number, page_width=int(width), page_height=int(height))
     detection, work.detector_ms = detector.detect(image)
     if detection is None:
         work.warning = "MRZ region was not detected."
         return work
     work.detector_confidence = detection.confidence
+    if detection.bbox and len(detection.bbox) == 4:
+        x1, y1, x2, y2 = detection.bbox
+        work.mrz_bbox = [
+            max(0, min(int(width) - 1, math.floor(float(x1)))),
+            max(0, min(int(height) - 1, math.floor(float(y1)))),
+            max(1, min(int(width), math.ceil(float(x2)))),
+            max(1, min(int(height), math.ceil(float(y2)))),
+        ]
     crop_started = time.perf_counter()
     try:
         _, work.lines, work.deskew_angle = crop_mrz_lines(image, detection.bbox)
@@ -147,6 +160,9 @@ class PassportMrzPipeline:
                 if parsed
                 else []
             ),
+            mrz_bbox=work.mrz_bbox,
+            page_width=work.page_width,
+            page_height=work.page_height,
             processing={
                 "detector_ms": round(work.detector_ms, 3),
                 "crop_ms": round(work.crop_ms, 3),

@@ -94,6 +94,9 @@ class PassportMrzPageResult(BaseModel):
     lines: list[str] = Field(default_factory=list)
     fields: dict[str, str | None] = Field(default_factory=dict)
     checks: list[PassportMrzCheck] = Field(default_factory=list)
+    mrz_bbox: list[int] | None = None
+    page_width: int | None = None
+    page_height: int | None = None
     processing: dict[str, float] = Field(default_factory=dict)
     warnings: list[str] = Field(default_factory=list)
 
@@ -244,6 +247,7 @@ class DocumentPageClassificationSummary(BaseModel):
     page_type: str
     classification_confidence: float = Field(ge=0.0, le=1.0)
     used_for_extraction: bool
+    passport_no: str | None = None
 
 
 class MultiValueBusinessOutput(BaseModel):

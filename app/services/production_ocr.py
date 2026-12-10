@@ -842,6 +842,25 @@ class ProductionOcrService:
                         timeout=remaining_seconds
                     )
                     passport_results = passport_response.pages
+                    # Project MRZ bbox back to unrotated original PDF page coordinates
+                    from app.services.kie_output import unproject_bbox_to_original
+
+                    passport_page_map = {p.page_number: p for p, _ in passport_rows}
+                    for pr in passport_results:
+                        ppage = passport_page_map.get(pr.page_number)
+                        if ppage is None:
+                            continue
+                        orig_w = int(ppage.original_width or ppage.width)
+                        orig_h = int(ppage.original_height or ppage.height)
+                        if pr.mrz_bbox and len(pr.mrz_bbox) == 4 and ppage.rotation_angle:
+                            pr.mrz_bbox = unproject_bbox_to_original(
+                                pr.mrz_bbox,
+                                original_width=orig_w,
+                                original_height=orig_h,
+                                rotation_angle=ppage.rotation_angle,
+                            )
+                        pr.page_width = orig_w
+                        pr.page_height = orig_h
                     passport_mrz_status = "COMPLETED"
                 except (TimeoutError, httpx.TimeoutException):
                     passport_mrz_status = "TIMEOUT"
