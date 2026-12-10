@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from datetime import date
+from app.services.field_confidence import declared_score, entity_confidence, minimum_score
 
 from app.schemas.production_extraction import (
     GroundedBusinessApplicant,
@@ -489,6 +490,8 @@ def build_grounded_output(
         s["subject_id"]: (i, a)
         for i, (s, a) in enumerate(zip(people, grounded.applicants, strict=True), 1)
     }
+    token_scores = {(page['page_id'], token['ocr_review_token_id']): token.get('confidence')
+                    for page in record['input'].get('pages', []) for token in page.get('tokens', [])}
     for relation in relations:
         if relation["decision"] != "LINK":
             continue
@@ -523,6 +526,7 @@ def build_grounded_output(
         for val in values:
             item = GroundedFieldValue(
                 value=val,
+                confidence_score=entity_confidence(ent, relation, token_scores),
                 raw_text=raw,
                 page=page_num,
                 bbox=bbox,
@@ -672,6 +676,8 @@ def merge_passport_into_grounded(
                 field_name,
                 GroundedFieldValue(
                     value=cleaned_val,
+                    confidence_score=minimum_score(declared_score(result, 'detector_confidence'),
+                                                   declared_score(result, 'average_ocr_confidence')),
                     raw_text=(str(raw_val).strip() if raw_val else cleaned_val),
                     page=result.page_number,
                     bbox=mrz_box,
@@ -709,6 +715,8 @@ def merge_passport_into_grounded(
                 extracted_items.setdefault(app_field, []).append(
                     GroundedFieldValue(
                         value=v,
+                        confidence_score=minimum_score(fld.detector_confidence,
+                            *(token.confidence for token in fld.tokens)) if fld.tokens else None,
                         raw_text=fld.raw_text,
                         page=page.page_number,
                         bbox=padded_box,

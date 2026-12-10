@@ -24,4 +24,41 @@ Mặc định `OCR_ENABLE_MKLDNN=false` để tránh lỗi Paddle 3.3.x
 `ConvertPirAttribute2RuntimeAttribute` trong oneDNN khi chạy CPU. OCR và
 orientation đều nhận cấu hình này; warm-up vẫn được giữ để phát hiện lỗi sớm.
 
+### Confidence cho từng giá trị (API CPU)
+
+`POST /api/v1/document-extractions` trả các option dạng object thay cho chuỗi:
+
+```json
+{
+  "passport_number": [
+    {"value": "AA111111", "confidence_score": 0.62},
+    {"value": "BB222222", "confidence_score": 0.55}
+  ]
+}
+```
+
+Ví dụ trên chỉ minh họa schema. Client/C# cần đổi từ `List<string>` sang danh
+sách object có `value` và `confidence_score`. Các trường không có dữ liệu vẫn
+giữ option `{ "value": null, "confidence_score": null }`. `pages` giữ schema cũ.
+`POST /api/v1/document-extractions/grounded` giữ nguyên tọa độ và thêm
+`confidence_score` trên từng `GroundedFieldValue`. Hai API lấy điểm từ cùng
+nguồn kết quả; bản thường giữ nguyên người, các option và thứ tự nguồn cũ.
+Debug vẫn giữ output chuỗi nội bộ, kèm điểm trong `grounded_output`.
+
+Điểm là min các điểm model áp dụng cho bằng chứng đang được giữ lại:
+
+- Công hàm: OCR của các token nguồn, SER của entity, RE/Pointer khi quan hệ do
+  model dự đoán; thêm điểm phân loại vai trò người nếu Pointer đã dùng nó.
+- Tờ khai: YOLO detector và các token OCR của vùng trường đó.
+- MRZ: detector và điểm OCR trung bình MRZ đang có sẵn (đây là điểm chung của
+  vùng MRZ, chưa có điểm OCR riêng cho từng trường MRZ).
+
+Không lấy tọa độ, điểm fuzzy danh mục, checksum hoặc `score=1.0` do quy tắc
+tự gán làm điểm model. Thiếu một điểm cần thiết, điểm không hợp lệ hoặc giá trị
+chỉ từ LLM/fallback không có confidence thật thì trả `null`, không tự gán 1.0.
+Các phép chuẩn hóa và ghép danh tính theo quy tắc không có xác suất riêng.
+Đây là điểm tổng hợp chưa hiệu chỉnh, không phải xác suất giá trị cuối đúng.
+Không cộng điểm giữa các lần nhắc, không chọn/loại option theo confidence;
+giá trị trùng vẫn giữ bằng chứng đầu tiên/nguồn ưu tiên như trước.
+
 

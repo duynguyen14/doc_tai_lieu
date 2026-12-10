@@ -381,7 +381,8 @@ def test_ser_re_public_and_debug_contracts_hide_private_images(tmp_path):
         files={"file": ("unit.pdf", b"%PDF-unit", "application/pdf")},
     )
     assert response.status_code == 200, response.text
-    assert response.json()["applicants"][0]["full_name"] == ["A B", "B A"]
+    assert response.json()["applicants"][0]["full_name"] == [
+        {"value": "A B", "confidence_score": None}, {"value": "B A", "confidence_score": None}]
     response = client.post(
         "/api/v1/document-extractions/debug",
         files={"file": ("unit.pdf", b"%PDF-unit", "application/pdf")},

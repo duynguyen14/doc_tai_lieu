@@ -504,7 +504,7 @@ class CpuKieRuntime:
                         "scale": float(getattr(page, "scale", 1.0) or 1.0),
                     },
                     "tokens": [
-                        {"ocr_review_token_id": t.id, "text": t.text, "bbox": list(t.bbox)}
+                        {"ocr_review_token_id": t.id, "text": t.text, "bbox": list(t.bbox), "confidence": t.confidence}
                         for t in page.tokens
                     ],
                 }

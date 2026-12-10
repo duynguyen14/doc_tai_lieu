@@ -258,6 +258,7 @@ class MultiValueBusinessOutput(BaseModel):
 
 class GroundedFieldValue(BaseModel):
     value: str
+    confidence_score: float | None = Field(default=None, ge=0.0, le=1.0)
     raw_text: str | None = None
     page: int | None = None
     bbox: list[int] | None = None
@@ -303,6 +304,52 @@ class GroundedBusinessOutput(BaseModel):
     engine: str = "ser_re"
     fallback_used: bool = False
     warnings: list[str] = Field(default_factory=list)
+
+
+class ScoredFieldValue(BaseModel):
+    value: str | None
+    confidence_score: float | None = Field(default=None, ge=0.0, le=1.0)
+
+
+def _empty_scored_values() -> list[ScoredFieldValue]:
+    return [ScoredFieldValue(value=None)]
+
+
+class ScoredBusinessNote(BaseModel):
+    note_number: list[ScoredFieldValue] = Field(default_factory=_empty_scored_values)
+    sender_organization: list[ScoredFieldValue] = Field(default_factory=_empty_scored_values)
+    request_type_code: list[ScoredFieldValue] = Field(default_factory=_empty_scored_values)
+    issue_date: list[ScoredFieldValue] = Field(default_factory=_empty_scored_values)
+    issue_place: list[ScoredFieldValue] = Field(default_factory=_empty_scored_values)
+    recipient_organization: list[ScoredFieldValue] = Field(default_factory=_empty_scored_values)
+    reference_number: list[ScoredFieldValue] = Field(default_factory=_empty_scored_values)
+
+
+class ScoredBusinessApplicant(BaseModel):
+    full_name: list[ScoredFieldValue] = Field(default_factory=_empty_scored_values)
+    date_of_birth: list[ScoredFieldValue] = Field(default_factory=_empty_scored_values)
+    gender: list[ScoredFieldValue] = Field(default_factory=_empty_scored_values)
+    nationality: list[ScoredFieldValue] = Field(default_factory=_empty_scored_values)
+    passport_number: list[ScoredFieldValue] = Field(default_factory=_empty_scored_values)
+    passport_type: list[ScoredFieldValue] = Field(default_factory=_empty_scored_values)
+    passport_issue_date: list[ScoredFieldValue] = Field(default_factory=_empty_scored_values)
+    passport_expiration: list[ScoredFieldValue] = Field(default_factory=_empty_scored_values)
+    passport_issuing_authority: list[ScoredFieldValue] = Field(default_factory=_empty_scored_values)
+    visa_type: list[ScoredFieldValue] = Field(default_factory=_empty_scored_values)
+    number_of_entries: list[ScoredFieldValue] = Field(default_factory=_empty_scored_values)
+    entry_date: list[ScoredFieldValue] = Field(default_factory=_empty_scored_values)
+    exit_date: list[ScoredFieldValue] = Field(default_factory=_empty_scored_values)
+    proposed_place_of_visa_collection: list[ScoredFieldValue] = Field(default_factory=_empty_scored_values)
+    port_of_entry: list[ScoredFieldValue] = Field(default_factory=_empty_scored_values)
+    job_title: list[ScoredFieldValue] = Field(default_factory=_empty_scored_values)
+    organization: list[ScoredFieldValue] = Field(default_factory=_empty_scored_values)
+    occupation: list[ScoredFieldValue] = Field(default_factory=_empty_scored_values)
+
+
+class ScoredBusinessOutput(BaseModel):
+    note: ScoredBusinessNote
+    applicants: list[ScoredBusinessApplicant] = Field(default_factory=list)
+    pages: list[DocumentPageClassificationSummary] = Field(default_factory=list)
 
 
 class ProductionExtractionResponse(BaseModel):

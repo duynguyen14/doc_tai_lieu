@@ -567,7 +567,7 @@ class CpuPointerKieRuntime:
                         "scale": float(getattr(page, "scale", 1.0) or 1.0),
                     },
                     "tokens": [
-                        {"ocr_review_token_id": t.id, "text": t.text, "bbox": list(t.bbox)}
+                        {"ocr_review_token_id": t.id, "text": t.text, "bbox": list(t.bbox), "confidence": t.confidence}
                         for t in page.tokens
                     ],
                 }
@@ -779,6 +779,7 @@ class CpuPointerKieRuntime:
                         "passports": set(pr["passports"]),
                         "name_entities": list(pr["name_entities"]),
                         "attr_links": list(pr["attr_links"]),
+                        "role_confidence": pr['role_score'],
                     }
                 )
             else:
@@ -786,6 +787,7 @@ class CpuPointerKieRuntime:
                 matched["passports"] |= pr["passports"]
                 matched["name_entities"].extend(pr["name_entities"])
                 matched["attr_links"].extend(pr["attr_links"])
+                matched['role_confidence'] = min(matched['role_confidence'], pr['role_score'])
 
         # Guard against concatenated 2-person spans
         if len(clusters) >= 3:
@@ -868,6 +870,7 @@ class CpuPointerKieRuntime:
                         "kind": "APPLICANT",
                         "anchor_entity_ids": [e["entity_id"] for e in sorted_names],
                         "identity_status": "CONFIRMED",
+                        "role_confidence": cl['role_confidence'],
                     }
                 )
                 # Link canonical full_name entity (and any distinct full_name mentions)
@@ -927,6 +930,10 @@ class CpuPointerKieRuntime:
                             }
                         )
 
+        roles = {person['subject_id']: person['role_confidence'] for person in people if 'role_confidence' in person}
+        for relation in relations:
+            if relation['subject_id'] in roles:
+                relation['role_confidence'] = roles[relation['subject_id']]
         record["annotation"]["subjects"] = [case_subject, *people]
         person_ms = (time.perf_counter() - t_cluster0) * 1000.0
 

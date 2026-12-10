@@ -102,7 +102,7 @@ def test_busy_cpu_returns_429_without_blocking_http(monkeypatch):
             release.set()
         result = first.result(timeout=3)
     assert result.status_code == 200
-    assert result.json()["note"]["request_type_code"] == ["CAP_MOI"]
+    assert result.json()["note"]["request_type_code"] == [{"value": "CAP_MOI", "confidence_score": None}]
 
 
 def test_queue_wait_timeout_queues_concurrent_requests(monkeypatch):

@@ -21,6 +21,7 @@ from app.schemas.production_extraction import (
     MultiValueBusinessNote,
     MultiValueBusinessOutput,
     ProductionExtractionResponse,
+    ScoredBusinessOutput,
 )
 from app.services.exceptions import DocumentValidationError, ProductionExtractionError
 from app.services.production_extraction import ProductionExtractionService
@@ -324,16 +325,17 @@ def _page_summaries(
     ]
 
 
-@router.post("", response_model=MultiValueBusinessOutput)
+@router.post("", response_model=ScoredBusinessOutput)
 async def create_document_extraction(
     request: Request,
-) -> MultiValueBusinessOutput | Response:
+) -> ScoredBusinessOutput | Response:
     if not _verify_api_key(request):
         return Response(status_code=status.HTTP_401_UNAUTHORIZED)
     result = await _run_extraction_pipeline(request)
     pages = _page_summaries(result, request.app.state.settings)
+    from app.services.scored_output import scored_output
     if result.multi_source_output is None:
-        return MultiValueBusinessOutput(
+        output = MultiValueBusinessOutput(
             note=MultiValueBusinessNote(
                 note_number=[result.extraction.note.note_number],
                 sender_organization=[result.extraction.note.sender_organization],
@@ -350,7 +352,9 @@ async def create_document_extraction(
             ],
             pages=pages,
         )
-    return result.multi_source_output.model_copy(update={"pages": pages})
+    else:
+        output = result.multi_source_output.model_copy(update={"pages": pages})
+    return scored_output(output, result.grounded_output)
 
 
 @router.post("/grounded", response_model=GroundedBusinessOutput)
