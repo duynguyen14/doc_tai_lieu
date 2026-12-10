@@ -155,16 +155,28 @@ def _build_pointer_model_class():
         )
 
     class _JointPointerNet(nn.Module):
-        def __init__(self, backbone, ser_classifier, num_entity_types: int, span_dim: int = 384, proj_dim: int = 256):
+        def __init__(
+            self,
+            backbone,
+            ser_classifier,
+            num_entity_types: int,
+            span_dim: int = 384,
+            proj_dim: int = 256,
+            hidden_size: int | None = None,
+        ):
             super().__init__()
             self.backbone = backbone
             self.ser_dropout = nn.Dropout(0.1)
             self.ser_classifier = ser_classifier
-            hidden_size = backbone.config.hidden_size
+            resolved_hidden = (
+                int(hidden_size)
+                if hidden_size is not None
+                else int(backbone.config.hidden_size)
+            )
             self.type_emb = nn.Embedding(num_entity_types, 64)
             self.box_mlp = nn.Sequential(nn.Linear(8, 64), nn.GELU(), nn.Linear(64, 64))
             self.span_proj = nn.Sequential(
-                nn.Linear(hidden_size + 64 + 64, span_dim),
+                nn.Linear(resolved_hidden + 64 + 64, span_dim),
                 nn.LayerNorm(span_dim),
                 nn.GELU(),
                 nn.Dropout(0.1),
@@ -187,17 +199,7 @@ def _build_pointer_model_class():
                 nn.Linear(span_dim + 3, 128), nn.GELU(), nn.Dropout(0.1), nn.Linear(128, 1)
             )
 
-        def encode_page_windows(self, input_ids, attention_mask, bbox, pixel_values, word_ids_list, num_words: int):
-            outputs = self.backbone(
-                input_ids=input_ids,
-                attention_mask=attention_mask,
-                bbox=bbox,
-                pixel_values=pixel_values,
-            )
-            seq_len = input_ids.size(1)
-            seq_out = outputs.last_hidden_state[:, :seq_len, :]
-            ser_logits = self.ser_classifier(self.ser_dropout(seq_out))
-
+        def pool_word_hidden(self, seq_out, word_ids_list, num_words: int):
             hidden_size = seq_out.size(-1)
             device = seq_out.device
             word_sum = torch.zeros((num_words, hidden_size), dtype=seq_out.dtype, device=device)
@@ -218,7 +220,19 @@ def _build_pointer_model_class():
                     wid_t = torch.tensor(tgt_wids, dtype=torch.long, device=device)
                     word_sum.index_add_(0, wid_t, seq_out[w_idx].index_select(0, pos_t))
                     word_cnt.index_add_(0, wid_t, torch.ones((len(tgt_wids), 1), dtype=seq_out.dtype, device=device))
-            return ser_logits, word_sum / word_cnt.clamp(min=1.0)
+            return word_sum / word_cnt.clamp(min=1.0)
+
+        def encode_page_windows(self, input_ids, attention_mask, bbox, pixel_values, word_ids_list, num_words: int):
+            outputs = self.backbone(
+                input_ids=input_ids,
+                attention_mask=attention_mask,
+                bbox=bbox,
+                pixel_values=pixel_values,
+            )
+            seq_len = input_ids.size(1)
+            seq_out = outputs.last_hidden_state[:, :seq_len, :]
+            ser_logits = self.ser_classifier(self.ser_dropout(seq_out))
+            return ser_logits, self.pool_word_hidden(seq_out, word_ids_list, num_words)
 
         def _encode_spans(self, word_hidden, spans: list[dict[str, Any]], type_to_id: dict[str, int]):
             device = word_hidden.device
@@ -308,36 +322,110 @@ class CpuPointerKieRuntime:
         self.type_to_id = {t: i for i, t in enumerate(self.entity_types)}
 
         self.processor = AutoProcessor.from_pretrained(str(backbone_dir), apply_ocr=False, local_files_only=True)
-        backbone = LayoutLMv3Model.from_pretrained(str(backbone_dir), local_files_only=True)
-        backbone.config.num_labels = len(self.bio_labels)
-        ser_cls = LayoutLMv3ClassificationHead(backbone.config, pool_feature=False)
+        self._ov_req = None
+        use_ov = getattr(settings, "cpu_pointer_engine", "pytorch") == "openvino"
+        ov_xml: Path | None = None
+        if use_ov:
+            custom_xml = getattr(settings, "cpu_pointer_openvino_xml", None)
+            ov_xml = (
+                settings.resolve_project_path(custom_xml)
+                if custom_xml is not None
+                else (self.model_dir / "openvino_fp32" / "backbone_ser.xml")
+            )
+            if not ov_xml.is_file():
+                use_ov = False
 
         net_cls = _build_pointer_model_class()
-        self.model = net_cls(
-            backbone=backbone,
-            ser_classifier=ser_cls,
-            num_entity_types=len(self.entity_types),
-            span_dim=int(cfg.get("span_dim", 384)),
-            proj_dim=int(cfg.get("proj_dim", 256)),
-        )
         heads = torch.load(str(heads_path), map_location="cpu")
-        for key in (
-            "ser_classifier",
-            "type_emb",
-            "box_mlp",
-            "span_proj",
-            "role_head",
-            "attr_q",
-            "person_k",
-            "geo_mlp",
-            "shared_bias_mlp",
-            "none_bias_mlp",
-        ):
+
+        if use_ov and ov_xml is not None:
+            import openvino as ov
+            from transformers import AutoConfig
+
+            bb_cfg = AutoConfig.from_pretrained(str(backbone_dir), local_files_only=True)
+            core = ov.Core()
+            compiled = core.compile_model(
+                str(ov_xml),
+                "CPU",
+                {
+                    "INFERENCE_PRECISION_HINT": "f32",
+                    "INFERENCE_NUM_THREADS": int(self.threads),
+                    "NUM_STREAMS": "1",
+                    "PERFORMANCE_HINT": "LATENCY",
+                },
+            )
+            self._ov_req = compiled.create_infer_request()
+            self.model = net_cls(
+                backbone=None,
+                ser_classifier=None,
+                num_entity_types=len(self.entity_types),
+                span_dim=int(cfg.get("span_dim", 384)),
+                proj_dim=int(cfg.get("proj_dim", 256)),
+                hidden_size=int(bb_cfg.hidden_size),
+            )
+            head_keys = (
+                "type_emb",
+                "box_mlp",
+                "span_proj",
+                "role_head",
+                "attr_q",
+                "person_k",
+                "geo_mlp",
+                "shared_bias_mlp",
+                "none_bias_mlp",
+            )
+            self.ser_engine = "openvino_pointer"
+        else:
+            backbone = LayoutLMv3Model.from_pretrained(str(backbone_dir), local_files_only=True)
+            backbone.config.num_labels = len(self.bio_labels)
+            ser_cls = LayoutLMv3ClassificationHead(backbone.config, pool_feature=False)
+            self.model = net_cls(
+                backbone=backbone,
+                ser_classifier=ser_cls,
+                num_entity_types=len(self.entity_types),
+                span_dim=int(cfg.get("span_dim", 384)),
+                proj_dim=int(cfg.get("proj_dim", 256)),
+            )
+            head_keys = (
+                "ser_classifier",
+                "type_emb",
+                "box_mlp",
+                "span_proj",
+                "role_head",
+                "attr_q",
+                "person_k",
+                "geo_mlp",
+                "shared_bias_mlp",
+                "none_bias_mlp",
+            )
+            self.ser_engine = "pytorch_pointer"
+
+        for key in head_keys:
             getattr(self.model, key).load_state_dict(heads[key])
         self.model.shared_k.data.copy_(heads["shared_k"])
         self.model.none_k.data.copy_(heads["none_k"])
         self.model.eval()
-        self.ser_engine = "pytorch_pointer"
+
+    def _encode_windows(self, input_ids, attention_mask, bbox, pixel_values, word_ids_list, num_words: int):
+        import numpy as np
+        import torch
+
+        if self._ov_req is not None:
+            self._ov_req.infer(
+                {
+                    0: input_ids.numpy().astype(np.int64, copy=False),
+                    1: attention_mask.numpy().astype(np.int64, copy=False),
+                    2: bbox.numpy().astype(np.int64, copy=False),
+                    3: pixel_values.numpy().astype(np.float32, copy=False),
+                }
+            )
+            ser_logits = torch.from_numpy(self._ov_req.get_output_tensor(0).data.copy())
+            seq_out = torch.from_numpy(self._ov_req.get_output_tensor(1).data.copy())
+            word_hidden = self.model.pool_word_hidden(seq_out, word_ids_list, num_words)
+            return ser_logits, word_hidden
+        return self.model.encode_page_windows(
+            input_ids, attention_mask, bbox, pixel_values, word_ids_list, num_words
+        )
 
     def warmup(self) -> None:
         import numpy as np
@@ -358,7 +446,7 @@ class CpuPointerKieRuntime:
         if isinstance(pv, list):
             pv = torch.stack([torch.as_tensor(np.asarray(x), dtype=torch.float32) for x in pv], dim=0)
         with torch.no_grad():
-            self.model.encode_page_windows(
+            self._encode_windows(
                 enc["input_ids"], enc["attention_mask"], enc["bbox"], pv, [enc.word_ids(batch_index=0)], 2
             )
 
@@ -396,7 +484,7 @@ class CpuPointerKieRuntime:
             max_length=512,
             stride=128,
             return_overflowing_tokens=True,
-            padding="max_length",
+            padding=True,
             return_tensors="pt",
         )
         pv = enc["pixel_values"]
@@ -406,7 +494,7 @@ class CpuPointerKieRuntime:
         wids_list = [enc.word_ids(batch_index=c) for c in range(num_chunks)]
 
         with torch.no_grad():
-            ser_logits, word_hidden = self.model.encode_page_windows(
+            ser_logits, word_hidden = self._encode_windows(
                 enc["input_ids"], enc["attention_mask"], enc["bbox"], pv, wids_list, len(words)
             )
             probs = torch.softmax(ser_logits, dim=-1)
