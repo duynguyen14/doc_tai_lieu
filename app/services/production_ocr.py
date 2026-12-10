@@ -1177,7 +1177,7 @@ class ProductionOcrService:
     def ocr_image_bytes(self, image_bytes: bytes):
         """Fast single-image OCR (for cropped fields) skipping classifier, orientation, and MRZ."""
         import io
-        from PIL import Image, ImageOps
+        from PIL import Image
         from app.schemas.production_extraction import InternalImageOcrResponse
 
         if not self._ready or self._ocr is None:
@@ -1196,23 +1196,20 @@ class ProductionOcrService:
                 raise DocumentValidationError(f"Invalid image content: {exc}") from exc
             try:
                 w, h = raw_img.size
-                # Upscale very small single-line crops so detector/recognizer stay accurate
-                if h < 48 and h > 0:
-                    scale = min(3.0, 48.0 / float(h))
+                # Keep natural crop (matching visa-form crop OCR); only upscale truly tiny crops
+                if 0 < h < 36:
+                    scale = min(2.0, 36.0 / float(h))
                     work_img = raw_img.resize(
                         (max(1, int(round(w * scale))), max(1, int(round(h * scale)))),
-                        Image.Resampling.BICUBIC,
+                        Image.Resampling.LANCZOS,
                     )
                 else:
                     work_img = raw_img
-                # Add white border so edge characters are never clipped by detector
-                padded = ImageOps.expand(work_img, border=16, fill=(255, 255, 255))
-                if work_img is not raw_img:
-                    work_img.close()
                 try:
-                    tokens = self._ocr.predict_image(padded)
+                    tokens = self._ocr.predict_image(work_img)
                 finally:
-                    padded.close()
+                    if work_img is not raw_img:
+                        work_img.close()
             finally:
                 raw_img.close()
 

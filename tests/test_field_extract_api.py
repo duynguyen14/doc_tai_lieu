@@ -113,6 +113,30 @@ def test_field_extract_date_passport_and_full_name_normalization():
     assert r_name.json()["value"] == "CIARA SARAH RICHARDS"
     assert r_name.json()["mapping_status"] == "NORMALIZED"
 
+    # passport_no alias preserves caller field name and normalizes passport number
+    r_ppno = _make_client(": X00104975").post(
+        "/api/v1/ocr/field-extract", json={"image_base64": b64, "field": "passport_no"}
+    )
+    assert r_ppno.status_code == 200
+    assert r_ppno.json()["field"] == "passport_no"
+    assert r_ppno.json()["value"] == "X00104975"
+    assert r_ppno.json()["mapping_status"] == "NORMALIZED"
+
+    # CTC stuttered date year & fuzzy number_of_entries (1/2)
+    r_stutter_date = _make_client("10/08/20028").post(
+        "/api/v1/ocr/field-extract", json={"image_base64": b64, "field": "exit_date"}
+    )
+    assert r_stutter_date.status_code == 200
+    assert r_stutter_date.json()["value"] == "10/08/2028"
+    assert r_stutter_date.json()["mapping_status"] == "NORMALIZED"
+
+    r_entries = _make_client("Mulultiplee").post(
+        "/api/v1/ocr/field-extract", json={"image_base64": b64, "field": "number_of_entries"}
+    )
+    assert r_entries.status_code == 200
+    assert r_entries.json()["value"] == "2"
+    assert r_entries.json()["mapping_status"] == "MAPPED"
+
 
 def test_field_extract_enforces_api_key():
     client = _make_client("NG4", api_key="secret123")
