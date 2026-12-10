@@ -135,7 +135,7 @@ class Settings(BaseSettings):
     cpu_student_interop_threads: int = Field(default=1, ge=1, le=16)
     cpu_extraction_engine: Literal["llm", "ser_re", "ser_pointer"] = "llm"
     cpu_pointer_model_dir: Path = Path("models/kie_pointer_v1")
-    cpu_pointer_engine: Literal["pytorch", "openvino"] = "pytorch"
+    cpu_pointer_engine: Literal["pytorch", "openvino"] = "openvino"
     cpu_pointer_openvino_xml: Path | None = None
     cpu_pointer_threads: int | None = Field(default=None, ge=1, le=128)
     cpu_pointer_role_threshold: float = Field(default=0.5, ge=0.0, le=1.0)
