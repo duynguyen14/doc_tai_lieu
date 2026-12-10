@@ -484,9 +484,7 @@ class ProductionOcrService:
             )
 
             classification_started = time.perf_counter()
-            predictions = self._classifier.predict_images(
-                [page.image for page in prepared_pages], top_k=3
-            )
+            predictions = self._classify_prepared_pages(prepared_pages, top_k=3)
             classification_ms = (time.perf_counter() - classification_started) * 1000
             LOGGER.info(
                 "Classification preview filename=%r pages=%d elapsed_ms=%.1f predictions=%s",
@@ -608,9 +606,7 @@ class ProductionOcrService:
             )
 
             classification_started = time.perf_counter()
-            predictions = self._classifier.predict_images(
-                [page.image for page in prepared_pages], top_k=1
-            )
+            predictions = self._classify_prepared_pages(prepared_pages, top_k=1)
             classification_ms = (time.perf_counter() - classification_started) * 1000
             LOGGER.info(
                 "OCR stage classification filename=%r pages=%d elapsed_ms=%.1f predictions=%s",
@@ -1000,6 +996,58 @@ class ProductionOcrService:
             warnings=list(dict.fromkeys(warnings)),
             kie_pages=kie_pages,
         )
+
+    def _classify_prepared_pages(
+        self,
+        prepared_pages: list[_PreparedPage],
+        *,
+        top_k: int = 1,
+        low_confidence_threshold: float = 0.80,
+    ) -> list[Any]:
+        assert self._classifier is not None
+        predictions = list(
+            self._classifier.predict_images(
+                [page.image for page in prepared_pages], top_k=top_k
+            )
+        )
+        # Landscape diplomatic notes/tables rotated 90/270 deg by doc_ori can drop in
+        # classifier confidence because the page classifier was trained on unrotated PDF pages.
+        # When a rotated page has low confidence, also classify the unrotated image and keep
+        # whichever prediction is more confident.
+        fallback_indices = [
+            idx
+            for idx, (page, pred) in enumerate(zip(prepared_pages, predictions, strict=True))
+            if page.rotation_angle and pred.confidence < low_confidence_threshold
+        ]
+        if fallback_indices:
+            unrotated_images = []
+            try:
+                for idx in fallback_indices:
+                    page = prepared_pages[idx]
+                    unrotated_images.append(
+                        page.image.rotate(
+                            -page.rotation_angle, expand=True, fillcolor="white"
+                        )
+                    )
+                unrotated_preds = self._classifier.predict_images(
+                    unrotated_images, top_k=top_k
+                )
+                for idx, unrot_pred in zip(fallback_indices, unrotated_preds, strict=True):
+                    if unrot_pred.confidence > predictions[idx].confidence:
+                        LOGGER.info(
+                            "Page %d rotated=%d low-confidence classifier fallback: %s(%.3f) -> %s(%.3f)",
+                            prepared_pages[idx].page_number,
+                            prepared_pages[idx].rotation_angle,
+                            predictions[idx].label.value,
+                            predictions[idx].confidence,
+                            unrot_pred.label.value,
+                            unrot_pred.confidence,
+                        )
+                        predictions[idx] = unrot_pred
+            finally:
+                for img in unrotated_images:
+                    img.close()
+        return predictions
 
     def _orient_pages(
         self,
