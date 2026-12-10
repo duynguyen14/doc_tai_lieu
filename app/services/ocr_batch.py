@@ -93,11 +93,12 @@ def recognize_pages_in_memory(
                 preparation_times_ms, pixel_counts, strict=True
             )
         ]
+        kie_max_side = int(getattr(settings, "cpu_kie_image_max_side", 0) or 0)
         return InMemoryBatchOcrResult(
             tokens_by_page=tokens_by_page,
             processing_time_ms_by_page=processing_times_ms,
             inference_time_ms=inference_time_ms,
-            images_by_page=[_encode_kie_image(item.image) for item in prepared] if capture_images else None,
+            images_by_page=[_encode_kie_image(item.image, max_side=kie_max_side) for item in prepared] if capture_images else None,
             image_sizes_by_page=[item.image.size for item in prepared] if capture_images else None,
             crop_boxes_by_page=[getattr(item, "crop_box", None) for item in prepared] if capture_images else None,
             scales_by_page=[float(getattr(item, "scale", 1.0)) for item in prepared] if capture_images else None,
@@ -107,9 +108,22 @@ def recognize_pages_in_memory(
             item.image.close()
 
 
-def _encode_kie_image(image):
+def _encode_kie_image(image, *, max_side: int = 0):
     from io import BytesIO
+    from PIL import Image
+
     stream = BytesIO()
     rgb = image if image.mode == "RGB" else image.convert("RGB")
-    rgb.save(stream, format="JPEG", quality=92)
+    if max_side > 0 and max(rgb.width, rgb.height) > max_side:
+        scale = max_side / float(max(rgb.width, rgb.height))
+        resized = rgb.resize(
+            (max(1, int(round(rgb.width * scale))), max(1, int(round(rgb.height * scale)))),
+            Image.Resampling.BILINEAR,
+        )
+        try:
+            resized.save(stream, format="JPEG", quality=92)
+        finally:
+            resized.close()
+    else:
+        rgb.save(stream, format="JPEG", quality=92)
     return stream.getvalue()

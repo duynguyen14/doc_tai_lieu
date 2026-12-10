@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import time
 from pathlib import Path
 from typing import Any
@@ -57,6 +58,22 @@ class PaddleMrzRecognizer:
         self.predictor = paddle_infer.create_predictor(config)
         self.input_name = self.predictor.get_input_names()[0]
         self.output_name = self.predictor.get_output_names()[0]
+        self.ocr_workers = max(1, int(getattr(settings, "passport_mrz_ocr_workers", 1)))
+        self._predictors = [self.predictor]
+        if self.ocr_workers > 1:
+            for _ in range(self.ocr_workers - 1):
+                try:
+                    self._predictors.append(self.predictor.clone())
+                except Exception:
+                    break
+        self._executor: ThreadPoolExecutor | None = (
+            ThreadPoolExecutor(
+                max_workers=len(self._predictors),
+                thread_name_prefix="mrz-ocr",
+            )
+            if len(self._predictors) > 1
+            else None
+        )
         self.load_ms = (time.perf_counter() - started) * 1000
 
     def warmup(self) -> float:
@@ -65,22 +82,21 @@ class PaddleMrzRecognizer:
         self.recognize([image])
         return (time.perf_counter() - started) * 1000
 
-    def recognize(self, images: list[np.ndarray]) -> tuple[list[dict[str, Any]], float]:
-        if not images:
-            return [], 0.0
-        all_results: list[dict[str, Any]] = []
-        started = time.perf_counter()
+    def _run_predictor(
+        self, predictor: Any, images: list[np.ndarray]
+    ) -> list[dict[str, Any]]:
+        results: list[dict[str, Any]] = []
         for offset in range(0, len(images), self.batch_size):
             chunk = images[offset : offset + self.batch_size]
             batch = np.stack([_preprocess(image, self.image_shape) for image in chunk])
-            input_handle = self.predictor.get_input_handle(self.input_name)
+            input_handle = predictor.get_input_handle(self.input_name)
             input_handle.reshape(batch.shape)
             input_handle.copy_from_cpu(batch)
-            self.predictor.run()
-            logits = self.predictor.get_output_handle(self.output_name).copy_to_cpu()
+            predictor.run()
+            logits = predictor.get_output_handle(self.output_name).copy_to_cpu()
             for text, confidence in _decode_ctc(logits, self.characters):
                 normalized = normalize_mrz_text(text)
-                all_results.append(
+                results.append(
                     {
                         "text": text,
                         "normalized_text": normalized,
@@ -88,6 +104,29 @@ class PaddleMrzRecognizer:
                         "accepted": bool(normalized) and confidence >= self.min_confidence,
                     }
                 )
+        return results[: len(images)]
+
+    def recognize(self, images: list[np.ndarray]) -> tuple[list[dict[str, Any]], float]:
+        if not images:
+            return [], 0.0
+        started = time.perf_counter()
+        if self._executor is not None and len(images) >= 2:
+            workers = min(len(self._predictors), len(images))
+            chunk_size = (len(images) + workers - 1) // workers
+            slices = [
+                images[i * chunk_size : (i + 1) * chunk_size]
+                for i in range(workers)
+                if i * chunk_size < len(images)
+            ]
+            futures = [
+                self._executor.submit(self._run_predictor, self._predictors[i], sl)
+                for i, sl in enumerate(slices)
+            ]
+            all_results: list[dict[str, Any]] = []
+            for future in futures:
+                all_results.extend(future.result())
+            return all_results[: len(images)], (time.perf_counter() - started) * 1000
+        all_results = self._run_predictor(self.predictor, images)
         return all_results[: len(images)], (time.perf_counter() - started) * 1000
 
 

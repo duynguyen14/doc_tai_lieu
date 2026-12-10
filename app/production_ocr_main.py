@@ -21,6 +21,7 @@ def create_ocr_app(settings: Settings | None = None) -> FastAPI:
         dpi=settings.pdf_dpi,
         max_pages=settings.max_pages,
         max_render_pixels=settings.max_render_pixels,
+        render_workers=settings.cpu_pdf_render_workers,
     )
     service = ProductionOcrService(settings, renderer)
 

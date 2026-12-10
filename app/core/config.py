@@ -110,6 +110,7 @@ class Settings(BaseSettings):
     passport_mrz_ocr_gpu_device_id: int = Field(default=0, ge=0)
     passport_mrz_ocr_gpu_memory_mb: int = Field(default=500, ge=64, le=16384)
     passport_mrz_ocr_cpu_threads: int = Field(default=4, ge=1, le=128)
+    passport_mrz_ocr_workers: int = Field(default=2, ge=1, le=16)
     passport_mrz_ocr_batch_size: int = Field(default=16, ge=1, le=256)
     passport_mrz_ocr_min_confidence: float = Field(default=0.0, ge=0.0, le=1.0)
     passport_mrz_preload_models: bool = True
@@ -170,6 +171,10 @@ class Settings(BaseSettings):
     cpu_orientation_threads: int = Field(default=8, ge=1, le=128)
     cpu_two_pass_render_enabled: bool = False
     cpu_two_pass_low_dpi: int = Field(default=100, ge=72, le=200)
+    cpu_two_pass_min_pages: int = Field(default=5, ge=1, le=100)
+    cpu_pdf_render_workers: int = Field(default=4, ge=1, le=32)
+    cpu_readiness_cache_seconds: float = Field(default=3.0, ge=0.0, le=60.0)
+    cpu_kie_image_max_side: int = Field(default=512, ge=0, le=4096)
     cpu_llama_server_url: str | None = None
     cpu_llama_cache_prompt: bool = True
     cpu_llama_timeout_seconds: float = Field(default=300.0, ge=1.0, le=3600.0)

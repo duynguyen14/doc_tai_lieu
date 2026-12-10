@@ -118,12 +118,23 @@ class ProductionExtractionService:
     def _remote_ocr_readiness(self) -> ProductionReadinessResponse:
         if self._http_client is None:
             raise RuntimeError("OCR HTTP client has not been initialized.")
+        ttl = float(getattr(self.settings, "cpu_readiness_cache_seconds", 0.0) or 0.0)
+        cached = getattr(self, "_ocr_readiness_cache", None)
+        if ttl > 0 and cached is not None:
+            cached_at, cached_resp = cached
+            if (time.monotonic() - cached_at) <= ttl:
+                return cached_resp
         response = self._http_client.get(
             f"{self.settings.production_ocr_service_base_url}/readiness",
             timeout=min(5.0, self.settings.production_ocr_service_timeout_seconds),
         )
         response.raise_for_status()
-        return ProductionReadinessResponse.model_validate(response.json())
+        parsed = ProductionReadinessResponse.model_validate(response.json())
+        if ttl > 0 and parsed.ready:
+            self._ocr_readiness_cache = (time.monotonic(), parsed)
+        else:
+            self._ocr_readiness_cache = None
+        return parsed
 
     def preview_page_classifications(
         self,

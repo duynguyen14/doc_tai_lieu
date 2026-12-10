@@ -260,15 +260,27 @@ class ProductionOcrService:
             and self._passport_client is not None
         ):
             try:
-                response = self._passport_client.get(
-                    f"{self.settings.production_passport_service_base_url}/readiness",
-                    timeout=min(
-                        1.0,
-                        self.settings.production_passport_service_timeout_seconds,
-                    ),
-                )
-                response.raise_for_status()
-                remote = PassportMrzReadinessResponse.model_validate(response.json())
+                ttl = float(getattr(self.settings, "cpu_readiness_cache_seconds", 0.0) or 0.0)
+                cached = getattr(self, "_passport_readiness_cache", None)
+                remote = None
+                if ttl > 0 and cached is not None:
+                    cached_at, cached_remote = cached
+                    if (time.monotonic() - cached_at) <= ttl:
+                        remote = cached_remote
+                if remote is None:
+                    response = self._passport_client.get(
+                        f"{self.settings.production_passport_service_base_url}/readiness",
+                        timeout=min(
+                            1.0,
+                            self.settings.production_passport_service_timeout_seconds,
+                        ),
+                    )
+                    response.raise_for_status()
+                    remote = PassportMrzReadinessResponse.model_validate(response.json())
+                    if ttl > 0 and remote.ready:
+                        self._passport_readiness_cache = (time.monotonic(), remote)
+                    else:
+                        self._passport_readiness_cache = None
                 ready = ready and remote.enabled and remote.ready
                 models = [item for item in models if item.name != "passport_mrz"]
                 models.append(
@@ -552,6 +564,14 @@ class ProductionOcrService:
         kie_pages: list[KieOcrPage] = []
 
         two_pass = bool(self.settings.cpu_two_pass_render_enabled)
+        if two_pass:
+            get_count = getattr(self.renderer, "get_page_count", None)
+            if callable(get_count):
+                try:
+                    if get_count(pdf_path) < int(self.settings.cpu_two_pass_min_pages):
+                        two_pass = False
+                except Exception:
+                    pass
         render_started = time.perf_counter()
         try:
             if two_pass:
@@ -831,6 +851,23 @@ class ProductionOcrService:
                 ocr_ms,
             )
 
+            # Overlap Visa Form reading right after Note OCR while Passport MRZ (:18007) runs in parallel
+            visa_form_results = []
+            if visa_form_rows:
+                vf_started = time.perf_counter()
+                visa_form_results = self._read_visa_form_pages(visa_form_rows)
+                vf_ms = (time.perf_counter() - vf_started) * 1000
+                vf_page_nums = {r.page_number for r in visa_form_results}
+                for pr in page_results:
+                    if pr.page_number in vf_page_nums:
+                        pr.used_for_extraction = True
+                LOGGER.info(
+                    "Visa form CPU ONNX stage filename=%r pages=%d elapsed_ms=%.1f",
+                    filename,
+                    len(visa_form_results),
+                    vf_ms,
+                )
+
             if passport_future is not None:
                 timeout_seconds = (
                     self.settings.production_passport_service_timeout_seconds
@@ -893,22 +930,6 @@ class ProductionOcrService:
                     len(passport_rows),
                     passport_mrz_status,
                     passport_mrz_ms,
-                )
-
-            visa_form_results = []
-            if visa_form_rows:
-                vf_started = time.perf_counter()
-                visa_form_results = self._read_visa_form_pages(visa_form_rows)
-                vf_ms = (time.perf_counter() - vf_started) * 1000
-                vf_page_nums = {r.page_number for r in visa_form_results}
-                for pr in page_results:
-                    if pr.page_number in vf_page_nums:
-                        pr.used_for_extraction = True
-                LOGGER.info(
-                    "Visa form CPU ONNX stage filename=%r pages=%d elapsed_ms=%.1f",
-                    filename,
-                    len(visa_form_results),
-                    vf_ms,
                 )
 
             if not ocr_pages and not passport_rows and not visa_form_rows:
