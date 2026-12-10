@@ -39,8 +39,8 @@ def test_default_page_type_mapping_file():
         "DIPLOMATIC_NOTE",
         "VISA_APPLICATION_FORM",
         "HO_CHIEU",
-        "OTHER",
-        "OTHER",
+        "KHAC",
+        "KHAC",
     ]
 
 

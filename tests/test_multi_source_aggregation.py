@@ -227,7 +227,7 @@ def test_three_source_priority_order_passport_note_and_visa_form() -> None:
                 "pid": None,
                 "pex": "11/03/2029",
                 "vt": "NG4",
-                "ne": "SINGLE",
+                "ne": "1",
                 "in": "10/08/2026",
                 "out": "10/08/2027",
             }
@@ -272,7 +272,7 @@ def test_three_source_priority_order_passport_note_and_visa_form() -> None:
     assert app.full_name == ["RICHARDS CIARA SARAH", "CIARA SARAH NOTE", "CIARA FORM"]
     assert app.passport_number == ["X00104975"]
     # Group 3 (Visa Request): Visa Form -> Note
-    assert app.number_of_entries == ["MULTIPLE", "SINGLE"]
+    assert app.number_of_entries == ["2", "1"]
     assert app.entry_date == ["15/08/2026", "10/08/2026"]
     assert app.proposed_place_of_visa_collection == ["Embassy of Vietnam in Washington DC"]
 
@@ -349,6 +349,7 @@ def test_visa_form_recovers_ctc_stuttered_date_year_and_fuzzy_entries() -> None:
     assert normalize_visa_form_field("exit_date", "15/02/20228", mapper) == ["15/02/2028"]
     # Invalid 5-digit year without a unique valid collapse must stay empty
     assert normalize_visa_form_field("exit_date", "10/08/99999", mapper) == []
-    assert normalize_visa_form_field("number_of_entries", "Mulultiplee", mapper) == ["MULTIPLE"]
-    assert normalize_visa_form_field("number_of_entries", "Mulultiple", mapper) == ["MULTIPLE"]
+    assert normalize_visa_form_field("number_of_entries", "Mulultiplee", mapper) == ["2"]
+    assert normalize_visa_form_field("number_of_entries", "Mulultiple", mapper) == ["2"]
+    assert normalize_visa_form_field("number_of_entries", "Single", mapper) == ["1"]
 

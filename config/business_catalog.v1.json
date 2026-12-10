@@ -106,26 +106,30 @@
       "on_unmapped": "null",
       "items": [
         {
-          "canonical": "SINGLE",
+          "canonical": "1",
           "aliases": [
+            "1",
+            "01",
             "SINGLE",
             "Single entry",
             "Một lần",
-            "1",
-            "01",
+            "Thị thực một lần",
             "Entrée unique",
             "Une entrée",
             "Single-entry visa"
           ]
         },
         {
-          "canonical": "MULTIPLE",
+          "canonical": "2",
           "aliases": [
+            "2",
+            "02",
             "MULTIPLE",
             "Multiple entry",
             "Multiple entries",
             "Nhiều lần",
             "Nhiều",
+            "Thị thực nhiều lần",
             "Entrées multiples",
             "Plusieurs entrées",
             "Multiple-entry visa",

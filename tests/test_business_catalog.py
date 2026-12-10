@@ -33,7 +33,7 @@ def test_business_catalog_maps_closed_fields_and_preserves_open_fields() -> None
     assert mapped["a"][0]["nat"] == "USA"
     assert mapped["a"][0]["pt"] == "O"
     assert mapped["a"][0]["vt"] == "NG4"
-    assert mapped["a"][0]["ne"] == "MULTIPLE"
+    assert mapped["a"][0]["ne"] == "2"
     assert any(item.field == "nationality" and item.status == "ALIAS" for item in decisions)
 
 
@@ -154,11 +154,19 @@ def test_business_nationality_catalog_uses_authoritative_285_codes() -> None:
 def test_business_catalog_fuzzy_recovers_ctc_ocr_stutters_safely() -> None:
     mapper = BusinessCatalogMapper.from_settings(Settings(_env_file=None))
 
+    # Exact & alias mappings for number_of_entries (1 = single, 2 = multiple)
+    assert mapper.map_value("number_of_entries", "1") == ("1", "EXACT")
+    assert mapper.map_value("number_of_entries", "2") == ("2", "EXACT")
+    assert mapper.map_value("number_of_entries", "Thị thực một lần") == ("1", "ALIAS")
+    assert mapper.map_value("number_of_entries", "Thị thực nhiều lần") == ("2", "ALIAS")
+    assert mapper.map_value("number_of_entries", "SINGLE") == ("1", "ALIAS")
+    assert mapper.map_value("number_of_entries", "MULTIPLE") == ("2", "ALIAS")
+
     # CTC character stutters on number_of_entries, passport_type, gender
     for raw in ("Mlultiple", "Mulultiple", "Mulultiplee", "Multipple", "Multippleee"):
-        assert mapper.map_value("number_of_entries", raw) == ("MULTIPLE", "FUZZY")
+        assert mapper.map_value("number_of_entries", raw) == ("2", "FUZZY")
     for raw in ("Singlle", "Singlee", "Simgle"):
-        assert mapper.map_value("number_of_entries", raw) == ("SINGLE", "FUZZY")
+        assert mapper.map_value("number_of_entries", raw) == ("1", "FUZZY")
     assert mapper.map_value("gender", "Femalle") == ("F", "FUZZY")
     assert mapper.map_value("gender", "Malle") == ("M", "FUZZY")
     assert mapper.map_value("passport_type", "Ordinnary") == ("P", "FUZZY")
