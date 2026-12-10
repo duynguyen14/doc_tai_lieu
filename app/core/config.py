@@ -171,7 +171,7 @@ class Settings(BaseSettings):
     cpu_orientation_threads: int = Field(default=8, ge=1, le=128)
     cpu_two_pass_render_enabled: bool = False
     cpu_two_pass_low_dpi: int = Field(default=100, ge=72, le=200)
-    cpu_two_pass_min_pages: int = Field(default=5, ge=1, le=100)
+    cpu_two_pass_min_pages: int = Field(default=1, ge=1, le=100)
     cpu_pdf_render_workers: int = Field(default=4, ge=1, le=32)
     cpu_readiness_cache_seconds: float = Field(default=3.0, ge=0.0, le=60.0)
     cpu_kie_image_max_side: int = Field(default=512, ge=0, le=4096)

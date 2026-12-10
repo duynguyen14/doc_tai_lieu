@@ -1,10 +1,46 @@
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor
+import multiprocessing
 from pathlib import Path
 
 from app.domain.types import RenderedPage
 from app.services.exceptions import DocumentValidationError
+
+
+def _render_chunk_worker(
+    args: tuple[str, list[int], float, int, bool],
+) -> list[tuple[int, int, int, bytes, bytes]]:
+    """Top-level picklable worker for ProcessPoolExecutor (avoids PyMuPDF C-lock contention)."""
+    import pymupdf
+
+    pdf_path_str, indices, zoom, max_render_pixels, include_png_bytes = args
+    matrix = pymupdf.Matrix(zoom, zoom)
+    document = pymupdf.open(pdf_path_str)
+    out: list[tuple[int, int, int, bytes, bytes]] = []
+    try:
+        for page_index in indices:
+            page = document.load_page(page_index)
+            expected_width = max(1, round(page.rect.width * zoom))
+            expected_height = max(1, round(page.rect.height * zoom))
+            expected_pixels = expected_width * expected_height
+            if expected_pixels > max_render_pixels:
+                raise DocumentValidationError(
+                    f"Page {page_index + 1} would render to {expected_pixels} pixels; "
+                    f"maximum is {max_render_pixels}."
+                )
+            pixmap = page.get_pixmap(matrix=matrix, alpha=False)
+            png_data = (
+                pixmap.pil_tobytes(format="PNG", compress_level=1)
+                if include_png_bytes
+                else b""
+            )
+            out.append(
+                (page_index, pixmap.width, pixmap.height, bytes(pixmap.samples), png_data)
+            )
+        return out
+    finally:
+        document.close()
 
 
 class PdfRenderer:
@@ -20,6 +56,22 @@ class PdfRenderer:
         self._max_pages = max_pages
         self._max_render_pixels = max_render_pixels
         self._render_workers = max(1, int(render_workers))
+        self._pool: ProcessPoolExecutor | None = None
+
+    def _get_pool(self) -> ProcessPoolExecutor:
+        if self._pool is None:
+            # Always use 'spawn' so worker processes never inherit OpenVINO/ONNX/Paddle threads
+            ctx = multiprocessing.get_context("spawn")
+            self._pool = ProcessPoolExecutor(
+                max_workers=self._render_workers,
+                mp_context=ctx,
+            )
+        return self._pool
+
+    def close(self) -> None:
+        if self._pool is not None:
+            self._pool.shutdown(wait=False, cancel_futures=True)
+            self._pool = None
 
     def get_page_count(self, pdf_path: Path) -> int:
         try:
@@ -95,6 +147,7 @@ class PdfRenderer:
     ) -> list[RenderedPage]:
         try:
             import pymupdf
+            from PIL import Image
         except ImportError as exc:  # pragma: no cover - packaging failure
             raise RuntimeError("PyMuPDF is required to render PDF files.") from exc
 
@@ -131,7 +184,8 @@ class PdfRenderer:
             return []
 
         workers = min(self._render_workers, len(indices))
-        if workers <= 1:
+        # Use single-process fast path for small page batches (<= 3 pages) or workers == 1
+        if workers <= 1 or len(indices) <= 3:
             return self._render_chunk(
                 pdf_path,
                 indices,
@@ -139,25 +193,27 @@ class PdfRenderer:
                 include_png_bytes=include_png_bytes,
             )
 
-        # Distribute pages round-robin so heavy pages balance evenly across workers
+        # Distribute pages round-robin across persistent worker processes
         buckets: list[list[int]] = [[] for _ in range(workers)]
         for pos, page_index in enumerate(indices):
             buckets[pos % workers].append(page_index)
 
+        pool = self._get_pool()
+        tasks = [
+            (str(pdf_path), bucket, zoom, self._max_render_pixels, include_png_bytes)
+            for bucket in buckets
+            if bucket
+        ]
         by_index: dict[int, RenderedPage] = {}
-        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="pdf-render") as pool:
-            futures = [
-                pool.submit(
-                    self._render_chunk,
-                    pdf_path,
-                    bucket,
-                    zoom=zoom,
-                    include_png_bytes=include_png_bytes,
+        for chunk_out in pool.map(_render_chunk_worker, tasks):
+            for page_index, width, height, samples, png_data in chunk_out:
+                pil_img = Image.frombytes("RGB", (width, height), samples)
+                by_index[page_index] = RenderedPage(
+                    page_index=page_index,
+                    page_number=page_index + 1,
+                    width=width,
+                    height=height,
+                    image_bytes=png_data,
+                    pil_image=pil_img,
                 )
-                for bucket in buckets
-                if bucket
-            ]
-            for future in futures:
-                for rendered_page in future.result():
-                    by_index[rendered_page.page_index] = rendered_page
         return [by_index[idx] for idx in indices]
