@@ -117,7 +117,7 @@ class OnnxPageClassifier(PageClassifier):
             image,
             (self._image_size, self._image_size),
             method=Image.Resampling.BICUBIC,
-            color=255,
+            color=(255, 255, 255),
             centering=(0.5, 0.5),
         )
         array = np.asarray(prepared, dtype=np.float32) / 255.0
