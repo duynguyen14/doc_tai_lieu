@@ -980,6 +980,12 @@ class CpuPointerKieRuntime:
                             }
                         )
 
+        valid_entity_ids = {e["entity_id"] for e in record["annotation"]["entities"]}
+        relations = [r for r in relations if r["entity_id"] in valid_entity_ids]
+        for person in people:
+            if "anchor_entity_ids" in person:
+                person["anchor_entity_ids"] = [eid for eid in person["anchor_entity_ids"] if eid in valid_entity_ids]
+
         roles = {person['subject_id']: person['role_confidence'] for person in people if 'role_confidence' in person}
         for relation in relations:
             if relation['subject_id'] in roles:
