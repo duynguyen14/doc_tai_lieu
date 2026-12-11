@@ -46,6 +46,46 @@ _HONORIFIC_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Shared deterministic sub-token splitter (must stay identical to kie_pointer_v2 training)
+_RE_DATE_RANGE = re.compile(r"^(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})(-)(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})(.*)$")
+_RE_YEAR_DOT_WORD = re.compile(r"^(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\.)([A-Za-zÀ-ỹ].*)$")
+_RE_PREFIX_DOT = re.compile(r"^((?:Mr|Mrs|Ms|Miss|Dr|Prof|No|Sr|Jr)\.)([A-Za-zÀ-ỹ0-9].*)$", re.IGNORECASE)
+_RE_REL_HYPHEN = re.compile(r"^((?:Husband|Wife|Daughter|Son|Spouse|Child|Mother|Father))(-)(.+)$", re.IGNORECASE)
+_RE_SUFFIX_HYPHEN = re.compile(r"^([A-Za-z0-9/]+(?:-\d+)?)(-)(Visum\w*|dated\b.*)$", re.IGNORECASE)
+
+
+def _split_subtokens(chunk: str, base_offset: int) -> list[tuple[str, int, int]]:
+    m = _RE_DATE_RANGE.match(chunk)
+    if m:
+        p1, sep, p2, tail = m.group(1), m.group(2), m.group(3), m.group(4)
+        o1 = base_offset
+        o2 = o1 + len(p1)
+        o3 = o2 + len(sep)
+        return [(p1, o1, o2), (sep, o2, o3), (p2 + tail, o3, base_offset + len(chunk))]
+    m = _RE_YEAR_DOT_WORD.match(chunk)
+    if m:
+        p1, p2 = m.group(1), m.group(2)
+        return [(p1, base_offset, base_offset + len(p1))] + _split_subtokens(p2, base_offset + len(p1))
+    m = _RE_PREFIX_DOT.match(chunk)
+    if m:
+        p1, p2 = m.group(1), m.group(2)
+        return [(p1, base_offset, base_offset + len(p1))] + _split_subtokens(p2, base_offset + len(p1))
+    m = _RE_REL_HYPHEN.match(chunk)
+    if m:
+        p1, sep, p2 = m.group(1), m.group(2), m.group(3)
+        o1 = base_offset
+        o2 = o1 + len(p1)
+        o3 = o2 + len(sep)
+        return [(p1, o1, o2), (sep, o2, o3)] + _split_subtokens(p2, o3)
+    m = _RE_SUFFIX_HYPHEN.match(chunk)
+    if m:
+        p1, sep, p2 = m.group(1), m.group(2), m.group(3)
+        o1 = base_offset
+        o2 = o1 + len(p1)
+        o3 = o2 + len(sep)
+        return [(p1, o1, o2), (sep, o2, o3)] + _split_subtokens(p2, o3)
+    return [(chunk, base_offset, base_offset + len(chunk))]
+
 
 def _norm_box_1000(box: list[int]) -> list[float]:
     x0, y0, x1, y1 = [max(0.0, min(1000.0, float(v))) / 1000.0 for v in box]
@@ -461,16 +501,26 @@ class CpuPointerKieRuntime:
         w_img, h_img = max(1, page.width), max(1, page.height)
         for token in sorted(page.tokens, key=lambda t: t.order):
             x0, y0, x1, y1 = token.bbox
-            nb = [
-                max(0, min(1000, int(round(x0 * 1000 / w_img)))),
-                max(0, min(1000, int(round(y0 * 1000 / h_img)))),
-                max(0, min(1000, int(round(x1 * 1000 / w_img)))),
-                max(0, min(1000, int(round(y1 * 1000 / h_img)))),
-            ]
+            lx0 = max(0.0, min(1000.0, x0 * 1000.0 / w_img))
+            ly0 = max(0.0, min(1000.0, y0 * 1000.0 / h_img))
+            lx1 = max(0.0, min(1000.0, x1 * 1000.0 / w_img))
+            ly1 = max(0.0, min(1000.0, y1 * 1000.0 / h_img))
+            if lx1 <= lx0:
+                lx1 = min(1000.0, lx0 + 1.0)
+            if ly1 <= ly0:
+                ly1 = min(1000.0, ly0 + 1.0)
+            wy0 = max(0, min(999, int(round(ly0))))
+            wy1 = max(wy0 + 1, min(1000, int(round(ly1))))
+            text_len = max(1, len(token.text))
             for m in re.finditer(r"\S+", token.text):
-                words.append(m.group(0))
-                boxes.append(nb)
-                refs.append((token.id, m.start(), m.end()))
+                for tok, cs, ce in _split_subtokens(m.group(0), m.start()):
+                    if not tok:
+                        continue
+                    wx0 = max(0, min(999, int(round(lx0 + (lx1 - lx0) * (cs / text_len)))))
+                    wx1 = max(wx0 + 1, min(1000, int(round(lx0 + (lx1 - lx0) * (ce / text_len)))))
+                    words.append(tok)
+                    boxes.append([wx0, wy0, wx1, wy1])
+                    refs.append((token.id, cs, ce))
 
         if not words:
             return words, boxes, refs, [], [], None
