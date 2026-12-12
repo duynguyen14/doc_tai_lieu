@@ -87,6 +87,96 @@ def _split_subtokens(chunk: str, base_offset: int) -> list[tuple[str, int, int]]
     return [(chunk, base_offset, base_offset + len(chunk))]
 
 
+_SAME_CELL_MERGEABLE_LABELS = frozenset(
+    {
+        "FULL_NAME",
+        "JOB_TITLE",
+        "OCCUPATION",
+        "ORGANIZATION",
+        "PROPOSED_PLACE_OF_VISA_COLLECTION",
+        "VISA_COLLECTION_PLACE",
+        "PORT_OF_ENTRY",
+        "DATE_OF_BIRTH",
+        "PASSPORT_ISSUE_DATE",
+        "PASSPORT_EXPIRATION",
+        "PASSPORT_EXPIRATION_DATE",
+        "ENTRY_DATE",
+        "EXIT_DATE",
+    }
+)
+
+
+def _detect_table_word_cells(
+    image_base64: str | None, boxes: list[list[int]]
+) -> list[tuple[int, int] | None]:
+    """Detect bordered table grid via OpenCV (~45ms) and map each word 0..1000 box to its (row, col) cell."""
+    n = len(boxes)
+    if not n or not image_base64:
+        return [None] * n
+    try:
+        import cv2
+        import numpy as np
+
+        raw = base64.b64decode(image_base64)
+        arr = np.frombuffer(raw, dtype=np.uint8)
+        img = cv2.imdecode(arr, cv2.IMREAD_GRAYSCALE)
+        if img is None:
+            return [None] * n
+        h, w = img.shape[:2]
+        scale = min(1.0, 1200.0 / max(1, h, w))
+        small = (
+            cv2.resize(img, (max(1, int(w * scale)), max(1, int(h * scale))), interpolation=cv2.INTER_AREA)
+            if scale < 1.0
+            else img
+        )
+        sh, sw = small.shape[:2]
+        bw = cv2.adaptiveThreshold(~small, 255, cv2.ADAPTIVE_THRESH_MEAN_C, cv2.THRESH_BINARY, 15, -2)
+        h_mask = cv2.morphologyEx(bw, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (max(25, sw // 6), 1)))
+        v_mask = cv2.morphologyEx(bw, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(20, sh // 16))))
+        joints = cv2.bitwise_and(
+            cv2.dilate(h_mask, np.ones((3, 3), np.uint8)),
+            cv2.dilate(v_mask, np.ones((3, 3), np.uint8)),
+        )
+        n_labels, _, _, centroids = cv2.connectedComponentsWithStats(joints)
+        pts = [(float(centroids[i][0]), float(centroids[i][1])) for i in range(1, n_labels)]
+        if len(pts) < 9:
+            return [None] * n
+
+        def _cluster(vals: list[float], tol: float = 8.0) -> list[float]:
+            vals_s = sorted(vals)
+            groups: list[list[float]] = []
+            for v in vals_s:
+                if not groups or v - groups[-1][-1] > tol:
+                    groups.append([v])
+                else:
+                    groups[-1].append(v)
+            return [sum(g) / len(g) for g in groups if len(g) >= 2]
+
+        ys = _cluster([p[1] for p in pts])
+        xs = _cluster([p[0] for p in pts])
+        if len(ys) < 3 or len(xs) < 3:
+            return [None] * n
+        if (xs[-1] - xs[0]) / max(1, sw) < 0.35 or (ys[-1] - ys[0]) / max(1, sh) < 0.05:
+            return [None] * n
+
+        ys_1000 = [y * 1000.0 / sh for y in ys]
+        xs_1000 = [x * 1000.0 / sw for x in xs]
+        nr, nc = len(ys_1000) - 1, len(xs_1000) - 1
+        out: list[tuple[int, int] | None] = [None] * n
+        for i, bx in enumerate(boxes):
+            cx = 0.5 * (bx[0] + bx[2])
+            cy = 0.5 * (bx[1] + bx[3])
+            if cx < xs_1000[0] - 4 or cx > xs_1000[-1] + 4 or cy < ys_1000[0] - 4 or cy > ys_1000[-1] + 4:
+                continue
+            ri = next((r for r in range(nr) if ys_1000[r] - 3 <= cy <= ys_1000[r + 1] + 3), -1)
+            ci = next((c for c in range(nc) if xs_1000[c] - 3 <= cx <= xs_1000[c + 1] + 3), -1)
+            if ri >= 0 and ci >= 0:
+                out[i] = (ri, ci)
+        return out
+    except Exception:
+        return [None] * n
+
+
 def _norm_box_1000(box: list[int]) -> list[float]:
     x0, y0, x1, y1 = [max(0.0, min(1000.0, float(v))) / 1000.0 for v in box]
     w = max(0.0, x1 - x0)
@@ -630,7 +720,10 @@ class CpuPointerKieRuntime:
             if not words or word_hidden is None:
                 continue
 
-            # Decode BIO groups into entities
+            # Detect bordered table cells (0 MB RAM, ~45ms) as hard barriers + same-cell entity stitcher
+            cell_of = _detect_table_word_cells(getattr(page, "image_base64", None), boxes)
+
+            # Decode BIO groups into entities (never cross a table cell boundary!)
             groups: list[tuple[str, list[int]]] = []
             current: list[int] = []
             kind: str | None = None
@@ -641,7 +734,11 @@ class CpuPointerKieRuntime:
                     current, kind = [], None
                     continue
                 prefix, next_kind = lab.split("-", 1)
-                if current and (prefix == "B" or next_kind != kind):
+                crossed_cell = bool(current) and (
+                    cell_of[i] != cell_of[current[-1]]
+                    and (cell_of[i] is not None or cell_of[current[-1]] is not None)
+                )
+                if current and (prefix == "B" or next_kind != kind or crossed_cell):
                     if kind:
                         groups.append((kind, current))
                     current = []
@@ -649,6 +746,31 @@ class CpuPointerKieRuntime:
                 current.append(i)
             if current and kind:
                 groups.append((kind, current))
+
+            # Merge fragmented same-label entities inside the same bordered table cell (e.g. 5-line job_title or 2-line date)
+            if any(c is not None for c in cell_of):
+                merged_groups: list[tuple[str, list[int]]] = []
+                cell_group_idx: dict[tuple[str, tuple[int, int]], int] = {}
+                for g_label, g_idxs in groups:
+                    g_cell = cell_of[g_idxs[0]]
+                    if g_cell is not None and g_label in _SAME_CELL_MERGEABLE_LABELS:
+                        key = (g_label, g_cell)
+                        if key in cell_group_idx:
+                            merged_groups[cell_group_idx[key]][1].extend(g_idxs)
+                        else:
+                            cell_group_idx[key] = len(merged_groups)
+                            merged_groups.append((g_label, list(g_idxs)))
+                    else:
+                        merged_groups.append((g_label, g_idxs))
+                # Sort merged word indices inside each cell in top-to-bottom, left-to-right reading order
+                for idx_m, (g_label, g_idxs) in enumerate(merged_groups):
+                    if len(g_idxs) > 1 and cell_of[g_idxs[0]] is not None:
+                        g_idxs_sorted = sorted(
+                            dict.fromkeys(g_idxs),
+                            key=lambda wi: (round(boxes[wi][1] / 12.0), boxes[wi][0], wi),
+                        )
+                        merged_groups[idx_m] = (g_label, g_idxs_sorted)
+                groups = merged_groups
 
             page_persons: list[dict[str, Any]] = []
             page_attrs: list[dict[str, Any]] = []
