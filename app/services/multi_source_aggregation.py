@@ -88,13 +88,13 @@ def _add_value(
     field_name: str = "",
     prepend: bool = False,
 ) -> None:
-    from app.services.kie_output import distinct_value_key
+    from app.services.kie_output import clean_field_value, distinct_value_key
 
-    if value is None or not str(value).strip():
+    cleaned = clean_field_value(field_name, value) if field_name else (str(value).strip() if value is not None else None)
+    if not cleaned:
         if not values:
             values.append(None)
         return
-    cleaned = str(value).strip()
     new_key = distinct_value_key(field_name, cleaned)
     values[:] = [item for item in values if item is not None]
     if prepend:

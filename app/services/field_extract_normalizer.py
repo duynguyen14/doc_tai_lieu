@@ -13,7 +13,14 @@ import re
 import unicodedata
 from typing import Any
 
-from app.services.kie_output import CODE_FIELDS, DATE_FIELDS, date_candidates, format_dmy, normalize_full_name
+from app.services.kie_output import (
+    CODE_FIELDS,
+    DATE_FIELDS,
+    clean_field_value,
+    date_candidates,
+    format_dmy,
+    normalize_full_name,
+)
 
 # Map FE/API field aliases to internal normalizer keys (caller's field name is preserved in response)
 FIELD_EXTRACT_ALIASES: dict[str, str] = {
@@ -429,7 +436,7 @@ def normalize_field_extract_value(
     if not cleaned_raw:
         return field_key, None, "NOT_APPLICABLE", []
     if not norm_field:
-        return field_key, cleaned_raw, "NOT_APPLICABLE", []
+        return field_key, (clean_field_value("", cleaned_raw) or cleaned_raw), "NOT_APPLICABLE", []
 
     if norm_field in CODE_FIELDS and catalog_mapper is not None:
         ambiguous_candidates: list[str] = []
@@ -464,4 +471,5 @@ def normalize_field_extract_value(
         pp = normalize_field_extract_passport_no(cleaned_raw)
         return field_key, (pp or cleaned_raw), "NORMALIZED", []
 
-    return field_key, cleaned_raw, "NOT_APPLICABLE", []
+    cleaned_free = clean_field_value(norm_field, cleaned_raw)
+    return field_key, (cleaned_free or cleaned_raw), "NOT_APPLICABLE", []

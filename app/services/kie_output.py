@@ -366,10 +366,71 @@ def is_usable_passport_mrz(result: Any) -> bool:
     return bool(doc_num)
 
 
+_LEADING_JUNK_CHARS = " \t\r\n,.;:–—-_/\\|•*'\"“”‘’"
+_TRAILING_JUNK_CHARS = " \t\r\n,;:–—-_/\\|•*'\"“”‘’"
+_VALID_TRAILING_DOT_RE = re.compile(
+    r"(?:(?:^|[\s(/])(?:[A-Za-z]\.){2,}|(?:^|\s)(?:Inc|Ltd|Co|Corp|Jr|Sr|Dr|Mr|Mrs|Ms|Prof|St)\.$)",
+    re.IGNORECASE,
+)
+
+
+def _strip_unmatched_brackets(text: str) -> str:
+    pairs = (("(", ")"), ("[", "]"), ("{", "}"))
+    changed = True
+    while changed and text:
+        changed = False
+        for op, cl in pairs:
+            while text.startswith(cl):
+                text = text[1:].lstrip(_LEADING_JUNK_CHARS)
+                changed = True
+            while text.endswith(op):
+                text = text[:-1].rstrip(_TRAILING_JUNK_CHARS)
+                changed = True
+            if text.startswith(op) and text.count(op) > text.count(cl):
+                text = text[1:].lstrip(_LEADING_JUNK_CHARS)
+                changed = True
+            if text.endswith(cl) and text.count(cl) > text.count(op):
+                text = text[:-1].rstrip(_TRAILING_JUNK_CHARS)
+                changed = True
+    return text
+
+
+def clean_field_value(field_name: str, value: str | None) -> str | None:
+    """Shared cleaner for all final business field values (trim + strip leading/trailing junk punctuation)."""
+    if value is None:
+        return None
+    if field_name == "full_name":
+        return normalize_full_name(value)
+    text = " ".join(str(value).split())
+    if not text:
+        return None
+    if field_name in CODE_FIELDS or field_name in DATE_FIELDS:
+        return text
+    if field_name == "passport_number":
+        cleaned_pp = text.strip(_LEADING_JUNK_CHARS + "()[]{}").upper()
+        cleaned_pp = " ".join(cleaned_pp.split())
+        return cleaned_pp or None
+
+    # Normalize stray spaces before mid-sentence punctuation (e.g. "Hanoi , Vietnam" -> "Hanoi, Vietnam")
+    text = re.sub(r"\s+([,;:])", r"\1", text)
+    # Strip leading & trailing junk punctuation while preserving valid abbreviations (e.g. U.S., Ltd.)
+    while text:
+        prev = text
+        text = text.lstrip(_LEADING_JUNK_CHARS)
+        text = text.rstrip(_TRAILING_JUNK_CHARS)
+        while text.endswith(".") and not _VALID_TRAILING_DOT_RE.search(text):
+            text = text[:-1].rstrip(_TRAILING_JUNK_CHARS)
+        text = _strip_unmatched_brackets(text)
+        if text == prev:
+            break
+    text = " ".join(text.split())
+    return text or None
+
+
 def normalize_full_name(value: str | None) -> str | None:
     if value is None:
         return None
-    cleaned = " ".join(str(value).split()).strip(" ,.;:-/\\|")
+    cleaned = " ".join(str(value).split()).strip(" ,.;:-/\\|()[]{}")
     cleaned = " ".join(cleaned.split())
     return cleaned.upper() if cleaned else None
 
@@ -439,7 +500,8 @@ def build_output(record, relations, mapper, *, prefer_dmy: bool = True):
             norm = normalize_full_name(raw)
             values = [norm] if norm else []
         else:
-            values = [raw] if raw else []
+            cleaned_val = clean_field_value(field, raw)
+            values = [cleaned_val] if cleaned_val else []
         target = getattr(destination, field)
         for value in values:
             val_key = distinct_value_key(field, value)
@@ -514,7 +576,8 @@ def build_grounded_output(
             norm = normalize_full_name(raw)
             values = [norm] if norm else []
         else:
-            values = [raw] if raw else []
+            cleaned_val = clean_field_value(field, raw)
+            values = [cleaned_val] if cleaned_val else []
         if not values:
             continue
         page_num, bbox, pw, ph = _entity_location(record, ent, pad_x=pad_x, pad_y=pad_y)
@@ -712,9 +775,12 @@ def merge_passport_into_grounded(
                 pad_y,
             )
             for v in vals:
+                cleaned_vf = clean_field_value(app_field, v)
+                if not cleaned_vf:
+                    continue
                 extracted_items.setdefault(app_field, []).append(
                     GroundedFieldValue(
-                        value=v,
+                        value=cleaned_vf,
                         confidence_score=minimum_score(fld.detector_confidence,
                             *(token.confidence for token in fld.tokens)) if fld.tokens else None,
                         raw_text=fld.raw_text,
@@ -773,14 +839,14 @@ def grounded_from_multi_value(
     """Wrap a non-grounded MultiValueBusinessOutput (e.g. LLM fallback) into GroundedBusinessOutput."""
     note_kwargs = {}
     for field in GroundedBusinessNote.model_fields:
-        vals = [v for v in getattr(output.note, field) if v is not None]
-        note_kwargs[field] = [GroundedFieldValue(value=v, raw_text=v) for v in vals]
+        vals = [clean_field_value(field, v) for v in getattr(output.note, field) if v is not None]
+        note_kwargs[field] = [GroundedFieldValue(value=v, raw_text=v) for v in vals if v]
     apps = []
     for app in output.applicants:
         app_kwargs = {}
         for field in GroundedBusinessApplicant.model_fields:
-            vals = [v for v in getattr(app, field) if v is not None]
-            app_kwargs[field] = [GroundedFieldValue(value=v, raw_text=v) for v in vals]
+            vals = [clean_field_value(field, v) for v in getattr(app, field) if v is not None]
+            app_kwargs[field] = [GroundedFieldValue(value=v, raw_text=v) for v in vals if v]
         apps.append(GroundedBusinessApplicant(**app_kwargs))
     return GroundedBusinessOutput(
         note=GroundedBusinessNote(**note_kwargs),
