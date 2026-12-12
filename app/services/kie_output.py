@@ -698,6 +698,30 @@ def merge_passport_into_grounded(
         applicant = _find_grounded_applicant(
             passport_number, full_name, allow_single_empty=(len(valid_mrz) == 1)
         )
+        mrz_dob = _fmt_date(fields.get("birth_date"))
+        mrz_exp = _fmt_date(fields.get("expiry_date"))
+        if applicant is None and passport_number and mrz_dob:
+            from difflib import SequenceMatcher
+
+            mrz_pp_key = _pp_key(passport_number)
+            mrz_fallback = []
+            for cand in merged.applicants:
+                dob_ok = any((item.value or "").strip() == mrz_dob for item in cand.date_of_birth)
+                if not dob_ok:
+                    continue
+                cand_pps = [_pp_key(item.value) for item in cand.passport_number if item.value]
+                if not cand_pps:
+                    continue
+                exp_ok = bool(mrz_exp) and any((item.value or "").strip() == mrz_exp for item in cand.passport_expiration)
+                pp_close = any(
+                    SequenceMatcher(None, mrz_pp_key, cp).ratio() >= (0.78 if exp_ok else 0.85)
+                    or (min(len(mrz_pp_key), len(cp)) >= 7 and (mrz_pp_key.startswith(cp) or cp.startswith(mrz_pp_key)))
+                    for cp in cand_pps
+                )
+                if pp_close:
+                    mrz_fallback.append(cand)
+            if len(mrz_fallback) == 1:
+                applicant = mrz_fallback[0]
         if applicant is None:
             applicant = GroundedBusinessApplicant()
             merged.applicants.append(applicant)

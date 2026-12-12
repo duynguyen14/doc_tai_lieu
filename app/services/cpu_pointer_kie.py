@@ -756,7 +756,13 @@ class CpuPointerKieRuntime:
                     if g_cell is not None and g_label in _SAME_CELL_MERGEABLE_LABELS:
                         key = (g_label, g_cell)
                         if key in cell_group_idx:
-                            merged_groups[cell_group_idx[key]][1].extend(g_idxs)
+                            prev_idxs = merged_groups[cell_group_idx[key]][1]
+                            # For FULL_NAME, only merge fragments if they are directly adjacent in the cell
+                            # (avoid merging two different people mentioned in one cell like "Son of Mrs. A and Mr. B")
+                            if g_label == "FULL_NAME" and (min(g_idxs) - max(prev_idxs)) > 1:
+                                merged_groups.append((g_label, g_idxs))
+                            else:
+                                prev_idxs.extend(g_idxs)
                         else:
                             cell_group_idx[key] = len(merged_groups)
                             merged_groups.append((g_label, list(g_idxs)))
