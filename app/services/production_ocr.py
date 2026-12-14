@@ -1284,8 +1284,98 @@ class ProductionOcrService:
         finally:
             self._lock.release()
 
-    def _read_visa_form_pages(self, visa_form_rows):
-        """Run CPU ONNX YOLO11n + parallel OCR on mapped fields of VISA_APPLICATION_FORM pages."""
+    def extract_visa_forms(
+        self,
+        *,
+        pdf_path: Path,
+        filename: str,
+    ):
+        """Render, orient, classify, and read all 19 fields on VISA_APPLICATION_FORM pages."""
+        if not self._ready:
+            raise ProductionExtractionError(
+                self._error or "Production OCR models are not loaded yet."
+            )
+        if self._visa_form_detector is None:
+            raise ProductionExtractionError("Visa-form detector model is not loaded.")
+        if not self._acquire_ocr_lock():
+            raise ProductionExtractionError(
+                "The OCR CPU worker is busy. Retry this request shortly."
+            )
+        try:
+            return self._extract_visa_forms_locked(pdf_path=pdf_path, filename=filename)
+        finally:
+            self._lock.release()
+
+    def _extract_visa_forms_locked(
+        self,
+        *,
+        pdf_path: Path,
+        filename: str,
+    ):
+        from app.schemas.visa_form_reading import (
+            InternalVisaFormPageResult,
+            InternalVisaFormResponse,
+        )
+
+        assert self._classifier is not None
+        assert self._orientation is not None
+        assert self._visa_form_detector is not None
+        total_started = time.perf_counter()
+
+        rendered = self.renderer.render(pdf_path)
+        prepared_pages: list[_PreparedPage] = []
+        try:
+            prepared_pages = self._orient_pages(rendered, include_png_bytes=False)
+            predictions = self._classify_prepared_pages(prepared_pages, top_k=3)
+
+            visa_form_rows = [
+                (page, prediction)
+                for page, prediction in zip(prepared_pages, predictions, strict=True)
+                if prediction.label.value == "VISA_APPLICATION_FORM"
+            ]
+            readings_by_page = {}
+            if visa_form_rows:
+                for reading in self._read_visa_form_pages(visa_form_rows, all_fields=True):
+                    readings_by_page[reading.page_number] = reading
+
+            pages_out: list[InternalVisaFormPageResult] = []
+            for page, prediction in zip(prepared_pages, predictions, strict=True):
+                is_vf = prediction.label.value == "VISA_APPLICATION_FORM"
+                pages_out.append(
+                    InternalVisaFormPageResult(
+                        page_number=page.page_number,
+                        page_type=prediction.label.value,
+                        classification_confidence=round(float(prediction.confidence), 4),
+                        rotation_angle=int(page.rotation_angle) % 360,
+                        is_visa_form=is_vf,
+                        page_width=page.width,
+                        page_height=page.height,
+                        reading=readings_by_page.get(page.page_number) if is_vf else None,
+                    )
+                )
+
+            elapsed_ms = round((time.perf_counter() - total_started) * 1000.0, 2)
+            return InternalVisaFormResponse(
+                filename=filename,
+                page_count=len(pages_out),
+                visa_form_page_count=len(readings_by_page),
+                elapsed_ms=elapsed_ms,
+                pages=pages_out,
+            )
+        finally:
+            for page in prepared_pages:
+                try:
+                    page.image.close()
+                except Exception:
+                    pass
+            for page in rendered:
+                try:
+                    page.image.close()
+                except Exception:
+                    pass
+
+    def _read_visa_form_pages(self, visa_form_rows, *, all_fields: bool = False):
+        """Run CPU ONNX YOLO11n + parallel OCR on VISA_APPLICATION_FORM pages."""
         from PIL import Image
         from app.schemas.visa_form_reading import (
             VISA_FORM_FIELD_CODES,
@@ -1298,7 +1388,7 @@ class ProductionOcrService:
         assert self._visa_form_detector is not None and self._ocr is not None
         results: list[VisaFormPageReading] = []
         pad = int(self.settings.visa_form_crop_padding)
-        mapped_codes = set(VISA_FORM_TO_APPLICANT_FIELD.keys())
+        mapped_codes = set(VISA_FORM_FIELD_CODES) if all_fields else set(VISA_FORM_TO_APPLICANT_FIELD.keys())
 
         crops: list[Any] = []
         owners: list[tuple[VisaFormPageReading, Any, list[int]]] = []

@@ -162,6 +162,7 @@ def test_public_app_exposes_only_two_business_endpoints():
         "/api/v1/document-extractions/grounded",
         "/api/v1/document-extractions/debug",
         "/api/v1/ocr/field-extract",
+        "/api/v1/visa-form-extractions",
     }
     assert all("post" in endpoint for endpoint in app.openapi()["paths"].values())
 

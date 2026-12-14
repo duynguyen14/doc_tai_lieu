@@ -50,3 +50,50 @@ class VisaFormPageReading(BaseModel):
     fields: list[VisaFormFieldReading] = Field(default_factory=list)
     missing_fields: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+
+
+class InternalVisaFormPageResult(BaseModel):
+    page_number: int
+    page_type: str = "KHAC"
+    classification_confidence: float = 0.0
+    rotation_angle: int = 0
+    is_visa_form: bool = False
+    page_width: int = 0
+    page_height: int = 0
+    reading: VisaFormPageReading | None = None
+
+
+class InternalVisaFormResponse(BaseModel):
+    filename: str
+    page_count: int
+    visa_form_page_count: int = 0
+    elapsed_ms: float = 0.0
+    pages: list[InternalVisaFormPageResult] = Field(default_factory=list)
+
+
+class VisaFormFieldValue(BaseModel):
+    value: str | None = None
+    raw_text: str = ""
+    confidence: float = 0.0
+    detector_confidence: float = 0.0
+    bbox: list[int] = Field(default_factory=list)
+
+
+class VisaFormCompactPage(BaseModel):
+    page_number: int
+    page_type: str = "VISA_APPLICATION_FORM"
+    classification_confidence: float = 0.0
+    rotation_angle: int = 0
+    is_visa_form: bool = True
+    page_width: int
+    page_height: int
+    fields: dict[str, VisaFormFieldValue] = Field(default_factory=dict)
+    missing_fields: list[str] = Field(default_factory=list)
+
+
+class VisaFormExtractionResponse(BaseModel):
+    filename: str
+    page_count: int
+    visa_form_page_count: int = 0
+    elapsed_ms: float
+    pages: list[VisaFormCompactPage] = Field(default_factory=list)

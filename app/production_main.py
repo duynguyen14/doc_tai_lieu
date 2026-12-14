@@ -10,6 +10,7 @@ from app.api.production_extraction_routes import (
     ocr_router as field_ocr_router,
     router as production_extraction_router,
 )
+from app.api.visa_form_extraction_routes import router as visa_form_extraction_router
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.services.pdf_renderer import PdfRenderer
@@ -61,6 +62,7 @@ def create_production_app(settings: Settings | None = None) -> FastAPI:
     app.state.production_extraction_service = service
     app.include_router(production_extraction_router, prefix=settings.api_prefix)
     app.include_router(field_ocr_router, prefix=settings.api_prefix)
+    app.include_router(visa_form_extraction_router, prefix=settings.api_prefix)
     return app
 
 
